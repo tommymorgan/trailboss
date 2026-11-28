@@ -595,3 +595,46 @@ fn warning_clears_when_the_only_stale_plugin_is_replaced() {
     assert_eq!(panes(&session), before, "panes changed");
     assert_living("WarningClearsWhenTheOnlyStalePluginIsReplaced");
 }
+
+/// A copy of the retained older Trailboss executable named by
+/// TRAILBOSS_TEST_RETAINED_BASELINE, placed in `directory`.
+fn retained_baseline(directory: &Path) -> PathBuf {
+    let retained =
+        PathBuf::from(std::env::var_os("TRAILBOSS_TEST_RETAINED_BASELINE").expect(
+            "set TRAILBOSS_TEST_RETAINED_BASELINE to a retained older Trailboss executable",
+        ));
+    assert!(
+        retained.is_absolute(),
+        "the retained executable must be an absolute path"
+    );
+    std::fs::create_dir_all(directory).unwrap();
+    let copy = directory.join("trailboss");
+    std::fs::copy(&retained, &copy).unwrap();
+    copy
+}
+
+fn owned_home(prefix: &str) -> (PathBuf, String) {
+    let name = format!(
+        "{prefix}-{:x}",
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    );
+    let home = std::env::temp_dir().join(&name);
+    std::fs::create_dir_all(&home).unwrap();
+    (home, name)
+}
+
+#[test]
+#[ignore = "requires TRAILBOSS_TEST_RETAINED_BASELINE, a retained older Trailboss executable"]
+fn new_plugin_runs_under_an_older_core() {
+    let (home, name) = owned_home("older-core");
+    let older = retained_baseline(&home.join("retained"));
+    let core = Core::launch_with_executable(home, name, older, true);
+    let plugins = build_plugins(&core.home);
+    let session = Session::link(core, &plugins, |name| name == "Agent Tree");
+    let frame = session.frame(|_| true);
+    assert!(frame.shows_work_and_build(), "{:#?}", frame.rows);
+    assert_living("NewPluginRunsUnderAnOlderCore");
+}

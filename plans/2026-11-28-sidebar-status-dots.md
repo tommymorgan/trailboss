@@ -112,11 +112,11 @@ Scenario: WarningClearsWhenTheOnlyStalePluginIsReplaced
   Then no sidebar line reads "run trailboss doctor"
   And the Core process and its panes are the same as before
 
-<!-- TODO -->
+<!-- DONE -->
 # Living: features/declarations.feature::NewPluginRunsUnderAnOlderCore
 # Action: creates
-# Status: TODO
-# Living updated: NO
+# Status: DONE
+# Living updated: YES
 Scenario: NewPluginRunsUnderAnOlderCore
   Given the retained baseline Core
   And an Agent Tree plugin built from this source

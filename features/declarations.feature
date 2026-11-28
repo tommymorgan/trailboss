@@ -83,3 +83,10 @@ Feature: Public declarations determine application composition
     When the Agent Tree program is replaced by one printing the current revision and its declaration stream restarts
     Then no sidebar line reads "run trailboss doctor"
     And the Core process and its panes are the same as before
+
+  Scenario: NewPluginRunsUnderAnOlderCore
+    Given the retained baseline Core
+    And an Agent Tree plugin built from this source
+    And a space "work" with a tab "build"
+    When the sidebar is rendered
+    Then the sidebar shows the "work" header and the "build" row
