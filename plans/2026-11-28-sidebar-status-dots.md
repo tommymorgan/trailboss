@@ -153,11 +153,11 @@ Scenario: BuildPluginsAssemblesAUsableInstall
 > Shippable state: `trailboss doctor` adds the client/server and reporter checks to the plugin check. It only reads; it changes nothing.
 > Boundary verification: on a throwaway session and a temporary home directory, run `trailboss doctor` in each scenario's state and compare its printed lines and exit code.
 
-<!-- TODO -->
+<!-- DONE -->
 # Living: features/doctor.feature::HealthyInstallReportsNothingToFix
 # Action: creates
-# Status: TODO
-# Living updated: NO
+# Status: DONE
+# Living updated: YES
 Scenario: HealthyInstallReportsNothingToFix
   Given a running session whose client and server are the same build
   And every installed agent reporter is the current version

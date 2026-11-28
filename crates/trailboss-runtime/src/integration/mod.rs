@@ -26,7 +26,8 @@ pub(crate) use env::{
 pub(crate) use registry::{
     command_available, experimental_letta_integration_status,
     experimental_shell_integration_status, installed_integration_statuses,
-    integration_recommendations, integration_target_label, print_outdated_update_notice,
+    integration_recommendations, integration_target_label, outdated_installed_integrations,
+    print_outdated_update_notice,
 };
 pub(crate) use shell::pane_bash_rcfile;
 pub(crate) use types::{

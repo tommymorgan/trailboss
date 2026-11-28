@@ -1,4 +1,5 @@
-//! Read-only health check. It reports outdated shipped plugins and changes nothing.
+//! Read-only health check. It compares this program with the running server
+//! and reports outdated agent reporters and shipped plugins; it changes nothing.
 use crate::api::schema::{
     InstalledPluginInfo, Method, PluginListParams, Request, ResponseResult, SuccessResponse,
 };
@@ -8,12 +9,42 @@ pub(super) fn run_doctor_command(args: &[String]) -> std::io::Result<i32> {
         eprintln!("usage: trailboss doctor");
         return Ok(2);
     }
+    let mut found = check_server()?;
+    found |= check_reporters();
+    found |= check_plugins()?;
+    Ok(i32::from(found))
+}
+
+/// Compares this program with the running server. Returns whether it found
+/// something to fix.
+fn check_server() -> std::io::Result<bool> {
+    let status = super::target::server_status(&super::target::api_client()?)
+        .map_err(super::api_client_error_to_io)?;
+    if status.version.as_deref() == Some(crate::build_info::version().as_str()) {
+        println!("client and server: ok");
+        return Ok(false);
+    }
+    Ok(true)
+}
+
+/// Reports outdated installed agent reporters. Returns whether any were found.
+fn check_reporters() -> bool {
+    let outdated = crate::integration::outdated_installed_integrations();
+    if outdated.is_empty() {
+        println!("agent reporters: ok");
+    }
+    !outdated.is_empty()
+}
+
+/// Reports outdated shipped plugins. Returns whether any were found.
+fn check_plugins() -> std::io::Result<bool> {
     let response = super::send_request(&Request {
         id: "cli:doctor".into(),
         method: Method::PluginList(PluginListParams { plugin_id: None }),
     })?;
     if response.get("error").is_some() {
-        return super::print_response(&response);
+        super::print_response(&response)?;
+        return Ok(true);
     }
     let parsed: SuccessResponse =
         serde_json::from_value(response).map_err(std::io::Error::other)?;
@@ -22,10 +53,13 @@ pub(super) fn run_doctor_command(args: &[String]) -> std::io::Result<i32> {
     };
     plugins.sort_by(|a, b| a.plugin_id.cmp(&b.plugin_id));
     let outdated = outdated_shipped_plugins(&plugins);
+    if outdated.is_empty() {
+        println!("plugins: ok");
+    }
     for plugin in &outdated {
         println!("{} plugin is outdated", plugin.name);
     }
-    Ok(i32::from(!outdated.is_empty()))
+    Ok(!outdated.is_empty())
 }
 
 /// Probe every listed plugin at once, through the stream entries Core starts;

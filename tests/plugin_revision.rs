@@ -16,6 +16,8 @@ use trailboss_runtime::plugin_revision::{expected_revision, OUTDATED_NOTICE};
 use trailboss_runtime::protocol::widgets::Node;
 
 const REPOSITORY: &str = env!("CARGO_MANIFEST_DIR");
+/// What `trailboss doctor` prints when it finds nothing to fix.
+const HEALTHY: &str = "client and server: ok\nagent reporters: ok\nplugins: ok\n";
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Answer {
@@ -392,7 +394,12 @@ fn assert_flagged(session: &Session, outdated: &[&str]) {
             "doctor printed {stdout:?}"
         );
     }
-    assert_eq!(printed.len(), expected.len(), "doctor printed {stdout:?}");
+    // The client/server and reporter checks each add their "ok" line.
+    assert_eq!(
+        printed.len(),
+        expected.len() + 2,
+        "doctor printed {stdout:?}"
+    );
     assert_eq!(code, 1, "doctor printed {stdout:?}");
     let (code, stdout) = session.cli(&["plugin", "list"]);
     assert_eq!(code, 0, "{stdout}");
@@ -683,7 +690,10 @@ fn older_remote_client_still_draws_the_sidebar() {
     let (code, stdout) = session.cli(&["doctor"]);
     assert_eq!(
         (code, stdout.as_str()),
-        (1, "Agent Tree plugin is outdated\n")
+        (
+            1,
+            "client and server: ok\nagent reporters: ok\nAgent Tree plugin is outdated\n"
+        )
     );
     let mut command = portable_pty::CommandBuilder::new(older);
     command.args(["--session", &session.core.name]);
@@ -871,7 +881,7 @@ fn build_plugins_assembles_a_usable_install() {
     assert_eq!(code, 0, "{stdout}");
     // Every linked program answers its revision with Bun off PATH.
     let (code, stdout) = installed.cli(&["doctor"]);
-    assert_eq!((code, stdout.as_str()), (0, ""));
+    assert_eq!((code, stdout.as_str()), (0, HEALTHY));
     drop(console);
     assert_living("BuildPluginsAssemblesAUsableInstall");
 }
@@ -936,7 +946,10 @@ fn revision_probe_stops_waiting_when_a_descendant_holds_stdout() {
     let (code, stdout, took) = doctor(&core);
     assert_eq!(
         (code, stdout.as_str()),
-        (1, "Stock UI plugin is outdated\n")
+        (
+            1,
+            "client and server: ok\nagent reporters: ok\nStock UI plugin is outdated\n"
+        )
     );
     assert!(took < Duration::from_secs(8), "doctor took {took:?}");
 }
@@ -956,6 +969,6 @@ fn revision_probe_uses_the_stream_entry_core_starts() {
         let core = Core::new();
         link_stand_in(&core, &format!("{first}\n{stream}"), &[current, failing]);
         let (code, stdout, _) = doctor(&core);
-        assert_eq!((code, stdout.as_str()), (0, ""), "first entry: {first}");
+        assert_eq!((code, stdout.as_str()), (0, HEALTHY), "first entry: {first}");
     }
 }
