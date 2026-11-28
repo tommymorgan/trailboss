@@ -178,11 +178,11 @@ Scenario: OutdatedReporterIsNamedWithItsFix
   And it prints that running Pi agents load the new reporter only after they restart
   And it exits 1
 
-<!-- TODO -->
+<!-- DONE -->
 # Living: features/doctor.feature::DifferentServerBuildIsReportedWithItsFix
 # Action: creates
-# Status: TODO
-# Living updated: NO
+# Status: DONE
+# Living updated: YES
 Scenario: DifferentServerBuildIsReportedWithItsFix
   Given a running server whose build identity differs from this program's and whose version string is the same
   When I run "trailboss doctor"

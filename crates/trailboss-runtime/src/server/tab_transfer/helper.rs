@@ -607,6 +607,7 @@ fn proxy(stream: UnixStream, origin: &CoreRegistration, identity: (u64, u64)) ->
                                     version:crate::build_info::version(),
                                     protocol:crate::protocol::PROTOCOL_VERSION,
                                     capabilities:None,
+                                    build_identity:None,
                                 }
                             }),
                         )

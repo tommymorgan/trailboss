@@ -20,6 +20,18 @@ pub(super) fn run_doctor_command(args: &[String]) -> std::io::Result<i32> {
 fn check_server() -> std::io::Result<bool> {
     let status = super::target::server_status(&super::target::api_client()?)
         .map_err(super::api_client_error_to_io)?;
+    if let (Some(server), Some(client)) = (
+        status.build_identity.as_deref(),
+        crate::build_info::build_identity(),
+    ) {
+        if server == client {
+            println!("client and server: ok");
+            return Ok(false);
+        }
+        println!("server and this program are different builds");
+        println!("fix: trailboss server live-handoff");
+        return Ok(true);
+    }
     if status.version.as_deref() == Some(crate::build_info::version().as_str()) {
         println!("client and server: ok");
         return Ok(false);

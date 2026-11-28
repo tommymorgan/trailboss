@@ -265,6 +265,11 @@ fn start_bound_server(
             return Err(err);
         }
     };
+    // Hash the executable on its own thread, never Core's event loop, so the
+    // first status reply waits for less of it.
+    let _ = crate::thread_spawn::spawn_named("trailboss-build-identity", || {
+        crate::build_info::build_identity();
+    });
 
     Ok(ServerHandle {
         #[cfg(not(unix))]
@@ -742,6 +747,7 @@ fn handle_request(
                 version: crate::build_info::version(),
                 protocol: crate::protocol::PROTOCOL_VERSION,
                 capabilities,
+                build_identity: crate::build_info::build_identity().map(str::to_owned),
             },
         })
         .unwrap_or_else(|_| {

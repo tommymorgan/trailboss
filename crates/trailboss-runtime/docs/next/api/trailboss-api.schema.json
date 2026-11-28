@@ -10500,6 +10500,13 @@
           "oneOf": [
             {
               "properties": {
+                "build_identity": {
+                  "description": "Hash of the server's running executable. Older servers omit it.",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
                 "capabilities": {
                   "anyOf": [
                     {

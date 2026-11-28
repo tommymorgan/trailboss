@@ -14,3 +14,10 @@ Feature: trailboss doctor reports everything that is out of date
     Then it prints "Pi reporter is outdated" followed by "fix: trailboss integration install pi"
     And it prints that running Pi agents load the new reporter only after they restart
     And it exits 1
+
+  Scenario: DifferentServerBuildIsReportedWithItsFix
+    Given a running server whose build identity differs from this program's and whose version string is the same
+    When I run "trailboss doctor"
+    Then it prints "server and this program are different builds" without saying which is newer
+    And it prints a "fix:" line naming "trailboss server live-handoff"
+    And it exits 1

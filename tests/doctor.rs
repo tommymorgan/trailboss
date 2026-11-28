@@ -148,3 +148,52 @@ fn outdated_reporter_is_named_with_its_fix() {
     );
     assert_living("OutdatedReporterIsNamedWithItsFix");
 }
+
+/// A fresh home directory and session name; the Core launched on it removes it.
+fn owned_home(prefix: &str) -> (PathBuf, String) {
+    let name = format!(
+        "{prefix}-{:x}",
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    );
+    let home = std::env::temp_dir().join(&name);
+    std::fs::create_dir_all(&home).unwrap();
+    (home, name)
+}
+
+/// A copy of this build's executable with bytes appended: it runs and
+/// reports the same version string, but it is a different build.
+fn different_build(directory: &Path) -> PathBuf {
+    use std::io::Write;
+    std::fs::create_dir_all(directory).unwrap();
+    let copy = directory.join("trailboss");
+    std::fs::copy(support::executable(), &copy).unwrap();
+    std::fs::OpenOptions::new()
+        .append(true)
+        .open(&copy)
+        .unwrap()
+        .write_all(b"different build")
+        .unwrap();
+    copy
+}
+
+#[test]
+fn different_server_build_is_reported_with_its_fix() {
+    let (home, name) = owned_home("other-build");
+    let server = different_build(&home.join("bin"));
+    let core = Core::launch_with_executable(home, name, server, true);
+    let (code, stdout) = doctor(&core.home, &core.name);
+    assert_eq!(
+        (code, stdout.as_str()),
+        (
+            1,
+            "server and this program are different builds\n\
+             fix: trailboss server live-handoff\n\
+             agent reporters: ok\n\
+             plugins: ok\n"
+        )
+    );
+    assert_living("DifferentServerBuildIsReportedWithItsFix");
+}
