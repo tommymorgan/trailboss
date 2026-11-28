@@ -7,6 +7,9 @@ use std::{
     process::{Command, Stdio},
     time::{Duration, Instant},
 };
+#[path = "support/console.rs"]
+mod console;
+use console::Console;
 use support::{Core, HOMES};
 use trailboss::{core::Core as NativeCore, terminal, Client};
 use trailboss_runtime::plugin_revision::{expected_revision, OUTDATED_NOTICE};
@@ -637,4 +640,69 @@ fn new_plugin_runs_under_an_older_core() {
     let frame = session.frame(|_| true);
     assert!(frame.shows_work_and_build(), "{:#?}", frame.rows);
     assert_living("NewPluginRunsUnderAnOlderCore");
+}
+
+#[test]
+#[ignore = "requires TRAILBOSS_TEST_RETAINED_BASELINE, a retained older Trailboss executable"]
+fn older_remote_client_still_draws_the_sidebar() {
+    let core = Core::new();
+    // The older client links the shipped plugins beside its executable, so
+    // they are the ones this Core already runs.
+    let retained = core.home.join("retained");
+    let plugins = install(&retained, |name| {
+        if name == "Agent Tree" {
+            Answer::Error
+        } else {
+            Answer::Current
+        }
+    });
+    let older = retained_baseline(&retained);
+    let session = Session::link(core, &plugins, |_| true);
+    let (code, stdout) = session.cli(&["doctor"]);
+    assert_eq!(
+        (code, stdout.as_str()),
+        (1, "Agent Tree plugin is outdated\n")
+    );
+    let mut command = portable_pty::CommandBuilder::new(older);
+    command.args(["--session", &session.core.name]);
+    for key in HOMES {
+        command.env(key, &session.core.home);
+    }
+    for (key, _) in std::env::vars_os().filter(|(key, _)| {
+        let name = key.to_string_lossy();
+        name.starts_with("TRAILBOSS_") || name.starts_with("HERDR_")
+    }) {
+        command.env_remove(key);
+    }
+    command.env(
+        "TRAILBOSS_CONFIG_PATH",
+        session.core.home.join("config.toml"),
+    );
+    command.env("TERM", "xterm-256color");
+    command.env("SHELL", "/bin/sh");
+    for key in ["NO_COLOR", "DISPLAY", "WAYLAND_DISPLAY", "XAUTHORITY"] {
+        command.env_remove(key);
+    }
+    let mut console = Console::from_command(command);
+    let rows = console.wait(|rows| {
+        let sidebar: Vec<String> = rows
+            .iter()
+            .map(|row| row.chars().take(SIDEBAR_WIDTH).collect())
+            .collect();
+        sidebar.iter().any(|row| row.contains("work"))
+            && sidebar.iter().any(|row| row.contains("build"))
+    });
+    eprintln!(
+        "older client last line: {:?}",
+        rows.last().map(|row| row.trim())
+    );
+    // The older client still drives the focused pane.
+    console.text("echo older-client-input\r");
+    console.wait(|rows| {
+        rows.iter()
+            .filter(|row| row.contains("older-client-input"))
+            .count()
+            >= 2
+    });
+    assert_living("OlderRemoteClientStillDrawsTheSidebar");
 }

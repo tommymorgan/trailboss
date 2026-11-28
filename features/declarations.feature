@@ -90,3 +90,9 @@ Feature: Public declarations determine application composition
     And a space "work" with a tab "build"
     When the sidebar is rendered
     Then the sidebar shows the "work" header and the "build" row
+
+  Scenario: OlderRemoteClientStillDrawsTheSidebar
+    Given a Core built from this source whose Agent Tree plugin is outdated
+    And a space "work" with a tab "build"
+    When the retained baseline client attaches
+    Then its sidebar shows the "work" header and the "build" row

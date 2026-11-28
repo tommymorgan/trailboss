@@ -124,11 +124,11 @@ Scenario: NewPluginRunsUnderAnOlderCore
   When the sidebar is rendered
   Then the sidebar shows the "work" header and the "build" row
 
-<!-- TODO -->
+<!-- DONE -->
 # Living: features/declarations.feature::OlderRemoteClientStillDrawsTheSidebar
 # Action: creates
-# Status: TODO
-# Living updated: NO
+# Status: DONE
+# Living updated: YES
 Scenario: OlderRemoteClientStillDrawsTheSidebar
   Given a Core built from this source whose Agent Tree plugin is outdated
   And a space "work" with a tab "build"
