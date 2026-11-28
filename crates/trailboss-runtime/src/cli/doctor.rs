@@ -28,7 +28,8 @@ pub(super) fn run_doctor_command(args: &[String]) -> std::io::Result<i32> {
     Ok(i32::from(!outdated.is_empty()))
 }
 
-/// Probe every listed plugin at once; only enabled shipped plugins are probed.
+/// Probe every listed plugin at once, through the stream entries Core starts;
+/// only enabled shipped plugins are probed.
 pub(super) fn outdated_shipped_plugins(
     plugins: &[InstalledPluginInfo],
 ) -> Vec<&InstalledPluginInfo> {
@@ -36,7 +37,12 @@ pub(super) fn outdated_shipped_plugins(
         let probes: Vec<_> = plugins
             .iter()
             .map(|plugin| {
-                scope.spawn(move || crate::plugin_revision::is_outdated(plugin).then_some(plugin))
+                scope.spawn(move || {
+                    crate::app::stream_ui_ids(plugin)
+                        .iter()
+                        .any(|ui_id| crate::plugin_revision::is_outdated(plugin, ui_id))
+                        .then_some(plugin)
+                })
             })
             .collect();
         probes

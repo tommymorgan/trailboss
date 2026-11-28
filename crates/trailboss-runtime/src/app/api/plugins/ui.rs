@@ -278,7 +278,7 @@ fn start_revision_probe(
     let plugin = plugin.clone();
     let event_tx = event_tx.clone();
     tokio::task::spawn_blocking(move || {
-        let outdated = crate::plugin_revision::is_outdated(&plugin);
+        let outdated = crate::plugin_revision::is_outdated(&plugin, &key.1);
         let _ = event_tx.blocking_send(crate::events::AppEvent::PluginRevisionProbed {
             key,
             generation,
@@ -724,29 +724,43 @@ pub(super) fn dynamic_ui_entries(plugins: &InstalledPluginRegistry) -> Vec<(Stri
 }
 
 fn ui_entries(plugins: &InstalledPluginRegistry, stream: Option<bool>) -> Vec<(String, String)> {
-    let host = current_platform();
-    let mut entries = Vec::new();
-    for plugin in plugins.values() {
-        if !plugin.enabled || !plugin_manifest_available(plugin) {
-            continue;
-        }
-        for entry in &plugin.ui {
-            if entry.surface != PluginUiSurface::Sidebar
-                || entry.command.is_none()
-                || stream.is_some_and(|stream| entry.stream != stream)
-            {
-                continue;
-            }
-            if let Some(platforms) = effective_platforms(&entry.platforms, &plugin.platforms) {
-                if !platforms.contains(&host) {
-                    continue;
-                }
-            }
-            entries.push((plugin.plugin_id.clone(), entry.id.clone()));
-        }
-    }
+    let mut entries: Vec<(String, String)> = plugins
+        .values()
+        .flat_map(|plugin| {
+            plugin_ui_ids(plugin, stream)
+                .into_iter()
+                .map(|ui_id| (plugin.plugin_id.clone(), ui_id))
+        })
+        .collect();
     entries.sort();
     entries
+}
+
+/// Ids of the stream entries Core starts for `plugin`.
+pub(crate) fn stream_ui_ids(plugin: &InstalledPluginInfo) -> Vec<String> {
+    plugin_ui_ids(plugin, Some(true))
+}
+
+/// Ids of `plugin`'s sidebar command entries that run on this platform,
+/// limited to stream or refreshed entries when `stream` is set.
+fn plugin_ui_ids(plugin: &InstalledPluginInfo, stream: Option<bool>) -> Vec<String> {
+    if !plugin.enabled || !plugin_manifest_available(plugin) {
+        return Vec::new();
+    }
+    let host = current_platform();
+    plugin
+        .ui
+        .iter()
+        .filter(|entry| {
+            entry.surface == PluginUiSurface::Sidebar
+                && entry.command.is_some()
+                && stream.is_none_or(|stream| entry.stream == stream)
+                && effective_platforms(&entry.platforms, &plugin.platforms)
+                    .as_ref()
+                    .is_none_or(|platforms| platforms.contains(&host))
+        })
+        .map(|entry| entry.id.clone())
+        .collect()
 }
 
 /// Parse the JSON rows printed by a dynamic UI refresh command. Invalid output

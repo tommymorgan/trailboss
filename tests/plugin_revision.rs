@@ -484,17 +484,39 @@ fn several_outdated_plugins_are_each_named() {
     assert_living("SeveralOutdatedPluginsAreEachNamed");
 }
 
-/// Runs scripts/build-plugins into `root/plugins` and returns that directory.
+/// A copy, in `root/plugins`, of the shipped plugins scripts/build-plugins
+/// assembles. The script runs once per test binary because it also installs
+/// into the plugin source directories and builds into target/.
 fn build_plugins(root: &Path) -> PathBuf {
+    static BUILT: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+    let built = BUILT.get_or_init(|| {
+        let out = Path::new(env!("CARGO_TARGET_TMPDIR")).join("built-plugins");
+        let _ = std::fs::remove_dir_all(&out);
+        let status = Command::new(format!("{REPOSITORY}/scripts/build-plugins"))
+            .arg("--out")
+            .arg(&out)
+            .stdout(Stdio::null())
+            .status()
+            .unwrap();
+        assert!(status.success(), "scripts/build-plugins failed: {status}");
+        out
+    });
     let out = root.join("plugins");
-    let status = Command::new(format!("{REPOSITORY}/scripts/build-plugins"))
-        .arg("--out")
-        .arg(&out)
-        .stdout(Stdio::null())
-        .status()
-        .unwrap();
-    assert!(status.success(), "scripts/build-plugins failed: {status}");
+    copy_tree(built, &out);
     out
+}
+
+fn copy_tree(from: &Path, to: &Path) {
+    std::fs::create_dir_all(to).unwrap();
+    for entry in std::fs::read_dir(from).unwrap() {
+        let entry = entry.unwrap();
+        let target = to.join(entry.file_name());
+        if entry.file_type().unwrap().is_dir() {
+            copy_tree(&entry.path(), &target);
+        } else {
+            std::fs::copy(entry.path(), &target).unwrap();
+        }
+    }
 }
 
 fn without_core_notice(client: &Client) -> trailboss::sidebar::Declarations {
@@ -852,4 +874,88 @@ fn build_plugins_assembles_a_usable_install() {
     assert_eq!((code, stdout.as_str()), (0, ""));
     drop(console);
     assert_living("BuildPluginsAssemblesAUsableInstall");
+}
+
+/// Links a stand-in for the Stock UI plugin into `core`: `ui` holds its
+/// `[[ui]]` tables and `programs` the shell scripts they launch.
+fn link_stand_in(core: &Core, ui: &str, programs: &[(&str, &str)]) {
+    use std::os::unix::fs::PermissionsExt;
+    let directory = core.home.join("stand-in");
+    std::fs::create_dir_all(&directory).unwrap();
+    std::fs::write(
+        directory.join("trailboss-plugin.toml"),
+        format!(
+            "id = \"tommymorgan.stock-ui\"\nname = \"Stock UI\"\nversion = \"0.1.0\"\n\
+             min_herdr_version = \"0.9.0\"\nplatforms = [\"linux\", \"macos\"]\n\n{ui}"
+        ),
+    )
+    .unwrap();
+    for (program, script) in programs {
+        let path = directory.join(program);
+        std::fs::write(&path, format!("#!/bin/sh\n{script}\n")).unwrap();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    core.request("plugin.link", json!({"path":directory, "enabled":true}));
+}
+
+/// Runs `trailboss doctor` against `core` and reports its exit code, stdout
+/// and how long it took.
+fn doctor(core: &Core) -> (i32, String, Duration) {
+    let mut command = Command::new(support::executable());
+    command.args(["--session", &core.name, "doctor"]);
+    for key in HOMES {
+        command.env(key, &core.home);
+    }
+    for (key, _) in std::env::vars_os().filter(|(key, _)| {
+        let name = key.to_string_lossy();
+        name.starts_with("TRAILBOSS_") || name.starts_with("HERDR_")
+    }) {
+        command.env_remove(key);
+    }
+    command.env("TRAILBOSS_CONFIG_PATH", core.home.join("config.toml"));
+    let started = Instant::now();
+    let output = command.output().unwrap();
+    (
+        output.status.code().unwrap(),
+        String::from_utf8(output.stdout).unwrap(),
+        started.elapsed(),
+    )
+}
+
+#[test]
+fn revision_probe_stops_waiting_when_a_descendant_holds_stdout() {
+    let core = Core::new();
+    link_stand_in(
+        &core,
+        "[[ui]]\nid = \"application\"\nsurface = \"sidebar\"\ncommand = [\"./held\"]\nstream = true\n",
+        &[(
+            "held",
+            "[ \"$1\" = --revision ] && { sleep 20 & exit 0; }\nexec sleep 600",
+        )],
+    );
+    let (code, stdout, took) = doctor(&core);
+    assert_eq!(
+        (code, stdout.as_str()),
+        (1, "Stock UI plugin is outdated\n")
+    );
+    assert!(took < Duration::from_secs(8), "doctor took {took:?}");
+}
+
+#[test]
+fn revision_probe_uses_the_stream_entry_core_starts() {
+    let current = (
+        "current",
+        "[ \"$1\" = --revision ] && { echo 1; exit 0; }\nexec sleep 600",
+    );
+    let failing = ("failing", "exit 1");
+    let stream = "[[ui]]\nid = \"application\"\nsurface = \"sidebar\"\ncommand = [\"./current\"]\nstream = true\n";
+    for first in [
+        "[[ui]]\nid = \"a-excluded\"\nsurface = \"sidebar\"\ncommand = [\"./failing\"]\nstream = true\nplatforms = [\"macos\"]\n",
+        "[[ui]]\nid = \"a-refreshed\"\nsurface = \"sidebar\"\ncommand = [\"./failing\"]\n",
+    ] {
+        let core = Core::new();
+        link_stand_in(&core, &format!("{first}\n{stream}"), &[current, failing]);
+        let (code, stdout, _) = doctor(&core);
+        assert_eq!((code, stdout.as_str()), (0, ""), "first entry: {first}");
+    }
 }

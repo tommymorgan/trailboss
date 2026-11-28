@@ -2,6 +2,10 @@
 # Assemble the four shipped plugins for an install: compiled programs plus
 # manifests that launch them. The result runs without Bun on PATH.
 #
+# Besides DIR it also writes node_modules in plugins/agent-tree and
+# plugins/sidebar-menus (bun install) and the release build under target/
+# (or $CARGO_TARGET_DIR).
+#
 # usage: scripts/build-plugins --out DIR
 set -euo pipefail
 

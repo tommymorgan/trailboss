@@ -32,23 +32,29 @@ pub fn expected_revision(plugin_id: &str) -> Option<u32> {
         .map(|(_, revision)| *revision)
 }
 
-/// Whether an enabled shipped plugin answers `--revision` with less than the
-/// expected revision. An error exit, a timeout or a non-integer answer counts
-/// as outdated. Disabled and third-party plugins are never probed.
-pub(crate) fn is_outdated(plugin: &InstalledPluginInfo) -> bool {
+/// Whether an enabled shipped plugin's `ui_id` program answers `--revision`
+/// with less than the expected revision. An error exit, a timeout or a
+/// non-integer answer counts as outdated. Disabled and third-party plugins
+/// are never probed.
+pub(crate) fn is_outdated(plugin: &InstalledPluginInfo, ui_id: &str) -> bool {
     if !plugin.enabled {
         return false;
     }
     let Some(expected) = expected_revision(&plugin.plugin_id) else {
         return false;
     };
-    probe(plugin).is_none_or(|revision| revision < expected)
+    probe(plugin, ui_id).is_none_or(|revision| revision < expected)
 }
 
-/// The program of the plugin's first sidebar UI command, with its trailing
-/// mode flags (such as `--watch`) replaced by `--revision`.
-fn probe_command(plugin: &InstalledPluginInfo) -> Option<std::process::Command> {
-    let command = plugin.ui.iter().find_map(|entry| entry.command.as_ref())?;
+/// The program of the plugin's `ui_id` command, with its trailing mode flags
+/// (such as `--watch`) replaced by `--revision`.
+fn probe_command(plugin: &InstalledPluginInfo, ui_id: &str) -> Option<std::process::Command> {
+    let command = plugin
+        .ui
+        .iter()
+        .find(|entry| entry.id == ui_id)?
+        .command
+        .as_ref()?;
     let (program, args) = command.split_first()?;
     let mut args: Vec<String> = args.to_vec();
     while args.last().is_some_and(|arg| arg.starts_with("--")) {
@@ -76,9 +82,21 @@ fn probe_command(plugin: &InstalledPluginInfo) -> Option<std::process::Command> 
     Some(probe)
 }
 
-fn probe(plugin: &InstalledPluginInfo) -> Option<u32> {
-    let mut child = probe_command(plugin)?.spawn().ok()?;
+fn probe(plugin: &InstalledPluginInfo, ui_id: &str) -> Option<u32> {
+    let mut child = probe_command(plugin, ui_id)?.spawn().ok()?;
     let deadline = Instant::now() + PROBE_TIME_LIMIT;
+    // A descendant can keep stdout open after the program exits, so the read
+    // runs on its own thread and shares the program's deadline.
+    let stdout = child.stdout.take()?;
+    let (output_tx, output_rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let mut output = String::new();
+        let read = stdout
+            .take(PROBE_OUTPUT_MAX_BYTES)
+            .read_to_string(&mut output)
+            .map(|_| output);
+        let _ = output_tx.send(read);
+    });
     let status = loop {
         match child.try_wait() {
             Ok(Some(status)) => break status,
@@ -92,12 +110,9 @@ fn probe(plugin: &InstalledPluginInfo) -> Option<u32> {
             }
         }
     };
-    let mut output = String::new();
-    child
-        .stdout
-        .take()?
-        .take(PROBE_OUTPUT_MAX_BYTES)
-        .read_to_string(&mut output)
+    let output = output_rx
+        .recv_timeout(deadline.saturating_duration_since(Instant::now()))
+        .ok()?
         .ok()?;
     if !status.success() {
         return None;

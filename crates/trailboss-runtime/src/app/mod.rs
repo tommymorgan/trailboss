@@ -11,6 +11,7 @@ pub(crate) mod agent_view;
 mod agents;
 pub(crate) use agents::{AGENT_START_SETTLE_DELAY, MAX_AGENT_START_TIMEOUT};
 mod api;
+pub(crate) use api::plugins::ui::stream_ui_ids;
 pub(crate) use api::restart_idle::RestartIdleCheck;
 #[cfg(test)]
 pub(crate) use api::test_support::exiting_test_command;

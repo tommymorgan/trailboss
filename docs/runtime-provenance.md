@@ -34,6 +34,12 @@ Local runtime verification on October 21, 2026 exercised four source-manifest/na
 
 These local build and extracted-package checks are separate from installed-release and live-session handoff verification.
 
+## Assembling the shipped plugins for an install
+
+Use `scripts/build-plugins --out DIR` to assemble the four shipped plugins (Agent Tree, Stock UI, Sidebar Menus and Command Palette) for an install. It compiles each plugin into a program that runs without Bun and writes a manifest that launches that program, one directory per plugin under DIR. Link those directories, or place them beside the installed `trailboss` executable. Rerun it after updating the source when `trailboss doctor` reports an outdated plugin.
+
+The script also writes outside DIR: `bun install` fills `node_modules` in `plugins/agent-tree` and `plugins/sidebar-menus`, and the Command Palette release build goes to `target/` (or `$CARGO_TARGET_DIR`).
+
 ## Initial vendored snapshot (historical)
 
 Task 1.1 snapshots `/home/tommy/src/agents/herdr` at jj commit `6361885a53ed65628a8ab585695bdcb824d45dca` (observed again immediately before copying). The reference checkout was read-only.
