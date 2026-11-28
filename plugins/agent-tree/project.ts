@@ -16,7 +16,7 @@ export const Role = z.enum([
   'status-working',
   'status-blocked',
   'status-waiting',
-  'status-question',
+  'status-background',
   'status-done',
   'status-idle',
 ])
@@ -41,12 +41,24 @@ export const Declaration = z.object({
 export type Declaration = z.infer<typeof Declaration>
 
 export function icon(status: string) {
-  if (status === 'question') return '?'
   return status === 'idle' || status === 'unknown' ? '○' : '●'
 }
-// A waiting tab whose agent waits for the user's answer, not background work.
-function displayStatus(tab: EntityRow, asking: Set<string | null>): string {
-  return tab.agentStatus === 'waiting' && asking.has(tab.tabId) ? 'question' : tab.agentStatus
+// Which waiting tabs only wait for their own background work. A tab with any
+// other wait (a question, an approval, command input or no reason) needs the
+// user, and needing the user wins.
+function backgroundTabs(entities: EntityRow[]): Set<string | null> {
+  const waiting = entities.filter((pane) => pane.kind === 'pane' && pane.agentStatus === 'waiting')
+  const needsYou = new Set(
+    waiting.filter((pane) => pane.waitingFor !== 'background').map((pane) => pane.tabId),
+  )
+  return new Set(
+    waiting
+      .filter((pane) => pane.waitingFor === 'background' && !needsYou.has(pane.tabId))
+      .map((pane) => pane.tabId),
+  )
+}
+function displayStatus(tab: EntityRow, background: Set<string | null>): string {
+  return tab.agentStatus === 'waiting' && background.has(tab.tabId) ? 'background' : tab.agentStatus
 }
 export function statusRole(status: string): z.infer<typeof Role> {
   const role = Role.safeParse(`status-${status === 'unknown' ? 'idle' : status}`)
@@ -67,11 +79,7 @@ export function projectTree(entities: EntityRow[], collapsed: Set<string>): z.in
     .filter((row) => row.kind === 'workspace')
     .sort((a, b) => a.position - b.position)
   const tabs = entities.filter((row) => row.kind === 'tab').sort((a, b) => a.position - b.position)
-  const asking = new Set(
-    entities
-      .filter((pane) => pane.kind === 'pane' && pane.waitingFor === 'question')
-      .map((pane) => pane.tabId),
-  )
+  const background = backgroundTabs(entities)
   const rows: Row[] = []
   for (const workspace of workspaces) {
     const children = tabs.filter((tab) => tab.workspaceId === workspace.workspaceId)
@@ -79,7 +87,7 @@ export function projectTree(entities: EntityRow[], collapsed: Set<string>): z.in
     const active = [
       ...new Set(
         children
-          .map((tab) => displayStatus(tab, asking))
+          .map((tab) => displayStatus(tab, background))
           .filter((status) => status !== 'idle')
           .map((status) => (status === 'unknown' ? 'idle' : status)),
       ),
@@ -110,7 +118,7 @@ export function projectTree(entities: EntityRow[], collapsed: Set<string>): z.in
         context: { workspace_id: workspace.workspaceId, tab_id: tab.tabId },
         menu: { type: 'use', name: `sidebar.tab-menu:${tab.tabId}` },
         children: [
-          label(icon(displayStatus(tab, asking)), statusRole(displayStatus(tab, asking))),
+          label(icon(displayStatus(tab, background)), statusRole(displayStatus(tab, background))),
           label(` ${tab.label}`, 'label'),
           ...(result === undefined ? [] : [label(result, 'muted')]),
         ],

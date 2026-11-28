@@ -44,3 +44,19 @@ Feature: Agent-tree declarations
     Then a pane.updated event is emitted
     And the pane's agent_status is still "waiting"
     And the pane's waiting_for is "question"
+
+  Scenario Outline: EachStateHasItsOwnDot
+    Given a session whose sidebar is drawn by the compiled Agent Tree plugin
+    And a tab "probe" whose agent is <state>
+    When the sidebar is rendered
+    Then the "probe" row starts with "<glyph>" in <color>
+
+    Examples:
+      | state                                           | glyph | color                                  |
+      | working                                         | ●     | yellow                                 |
+      | waiting with message "awaiting background work" | ●     | blue                                   |
+      | waiting with message "question"                 | ●     | violet                                 |
+      | waiting with message "approval"                 | ●     | violet                                 |
+      | done and not yet focused                        | ●     | green                                  |
+      | blocked                                         | ●     | red                                    |
+      | idle                                            | ○     | the idle color, unchanged by this plan |

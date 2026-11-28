@@ -269,30 +269,29 @@ Scenario: WaitReasonFollowsALiveChange
 <!-- estimate: ~50 source lines + ~220 test lines, medium confidence (real-sidebar harness reuse) | feature-files: features/agent-tree.feature | demoable: yes -->
 > Depends on: Task 2.1, Task 1.1
 > Shippable state: in the plugin-drawn sidebar, background waits are blue and every other wait is violet; the `?` is gone. Agent Tree's revision is raised, so a Core from this head with an older Agent Tree shows the doctor line. With a client older than Task 2.1 the background dot is an uncolored filled dot and needs-you stays violet. With a Core older than Task 2.1 no reason is supplied and every wait is violet.
-> Boundary verification: tests/agent_tree.rs starts a real Core with the install assembled by scripts/build-plugins, drives one tab into each state through the public API, hook reports and a real Bash pane, and reads glyph and color from both renderers. A manual run on a throwaway session shows the same rows.
+> Boundary verification: tests/agent_tree.rs starts a real Core with the install assembled by scripts/build-plugins, drives one tab into each state through the public API, hook reports and a real Bash pane, and reads glyph and color from the native client. A manual run on a throwaway session shows the same rows.
+> Renderer note: the shipped `trailboss` binary draws the sidebar through src/sidebar.rs. The runtime client shell renderer in client/shell/sidebar.rs has no caller in a shipped binary and does not draw widget_tree declarations (found 2026-11-28), so the six dots are verified on the native client only; the runtime shell keeps only its role-color unit test.
 
-<!-- TODO -->
+<!-- DONE -->
 # Living: features/agent-tree.feature::EachStateHasItsOwnDot
 # Action: creates
-# Status: TODO
-# Living updated: NO
+# Status: DONE
+# Living updated: YES
 Scenario Outline: EachStateHasItsOwnDot
   Given a session whose sidebar is drawn by the compiled Agent Tree plugin
   And a tab "probe" whose agent is <state>
-  When the sidebar is rendered by the <renderer> renderer
+  When the sidebar is rendered
   Then the "probe" row starts with "<glyph>" in <color>
 
   Examples:
-    | state                                           | glyph | color  | renderer |
-    | working                                         | ●     | yellow | client   |
-    | waiting with message "awaiting background work" | ●     | blue   | client   |
-    | waiting with message "question"                 | ●     | violet | client   |
-    | waiting with message "approval"                 | ●     | violet | client   |
-    | done and not yet focused                        | ●     | green  | client   |
-    | blocked                                         | ●     | red    | client   |
-    | idle                                            | ○     | the idle color, unchanged by this plan | client |
-    | waiting with message "awaiting background work" | ●     | blue   | terminal |
-    | waiting with message "question"                 | ●     | violet | terminal |
+    | state                                           | glyph | color                                  |
+    | working                                         | ●     | yellow                                 |
+    | waiting with message "awaiting background work" | ●     | blue                                   |
+    | waiting with message "question"                 | ●     | violet                                 |
+    | waiting with message "approval"                 | ●     | violet                                 |
+    | done and not yet focused                        | ●     | green                                  |
+    | blocked                                         | ●     | red                                    |
+    | idle                                            | ○     | the idle color, unchanged by this plan |
 
 <!-- TODO -->
 # Living: features/agent-tree.feature::CommandInputWaitIsViolet

@@ -25,6 +25,7 @@ The question status (cb98066e) added a `status-question` role and an orange `?`.
 - The Pi reporter reports `waiting` with message `prompt` while a blocking Pi prompt is open, using Pi's `ui_prompt_start` and `ui_prompt_end` events for the kinds select, confirm, input and editor. It also reports `herdr:blocked` as `waiting` with the event's label; in Trailboss, blocked means a failure. Before this, a Pi tab stopped on an extension's approval dialog stayed yellow. As of 2026-11-28 nothing installed raises `herdr:blocked`.
 - `waiting_for` is carried only on the pane JSON API. The bincode client protocol and `AgentStatus` are unchanged.
 - Six dots are promised for the plugin-drawn sidebar in both renderers. The built-in fallback sidebar, Symbols style, phone view and navigator filters keep one waiting state.
+- The shipped `trailboss` binary draws the sidebar through src/sidebar.rs. The runtime client shell renderer in client/shell/sidebar.rs has no caller in a shipped binary and does not draw widget_tree declarations (found 2026-11-28), so the six dots are verified on the native client only; the runtime shell keeps only its role-color unit test.
 
 ## Accepted gaps in knowing when a Pi agent needs Tommy
 

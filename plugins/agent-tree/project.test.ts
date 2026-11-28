@@ -311,7 +311,7 @@ test('reordered snapshot declares moved tabs first while public tab numbers rema
   expect(rows.filter((row) => row.kind === 'tab').map((row) => row.number)).toEqual([2, 1])
 })
 
-test("a tab waiting for the user's answer gets its own symbol and color, apart from background work", () => {
+test('a background wait is a blue dot and a wait that needs the user is a violet dot', () => {
   const pane = (tab_id: string, waiting_for?: string) => ({
     workspace_id: 'w',
     tab_id,
@@ -336,19 +336,19 @@ test("a tab waiting for the user's answer gets its own symbol and color, apart f
           { workspace_id: 'w', label: 'Space', number: 1, focused: false, agent_status: 'waiting' },
         ],
         tabs: [tab('asks'), tab('background')],
-        panes: [pane('asks', 'question'), pane('background')],
+        panes: [pane('asks', 'question'), pane('background', 'background')],
       },
     }),
     new Set(),
   )
   const row = (id: string) => tree.children.find((row) => row.context?.tab_id === id)
-  expect(row('asks')?.children[0]).toEqual({ type: 'label', text: '?', role: 'status-question' })
+  expect(row('asks')?.children[0]).toEqual({ type: 'label', text: '●', role: 'status-waiting' })
   expect(row('background')?.children[0]).toEqual({
     type: 'label',
     text: '●',
-    role: 'status-waiting',
+    role: 'status-background',
   })
   const header = tree.children.find((row) => row.action === 'open-workspace')
-  expect(header?.children).toContainEqual({ type: 'label', text: '? ', role: 'status-question' })
   expect(header?.children).toContainEqual({ type: 'label', text: '● ', role: 'status-waiting' })
+  expect(header?.children).toContainEqual({ type: 'label', text: '● ', role: 'status-background' })
 })

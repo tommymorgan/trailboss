@@ -13,7 +13,7 @@ use crate::api::schema::InstalledPluginInfo;
 /// Revision each shipped plugin answers. Raise a plugin's number whenever its
 /// output changes in a way a user can see.
 pub const SHIPPED_PLUGIN_REVISIONS: [(&str, u32); 4] = [
-    ("tommymorgan.agent-tree", 1),
+    ("tommymorgan.agent-tree", 2),
     ("tommymorgan.stock-ui", 1),
     ("tommymorgan.sidebar-menus", 1),
     ("tommymorgan.command-palette", 1),

@@ -4,13 +4,16 @@ mod support;
 use serde_json::json;
 use std::{
     path::{Path, PathBuf},
-    process::{Command, Stdio},
+    process::Command,
     time::{Duration, Instant},
 };
+#[path = "support/built_plugins.rs"]
+mod built_plugins;
 #[path = "support/console.rs"]
 mod console;
 #[path = "support/doctor_environment.rs"]
 mod doctor_environment;
+use built_plugins::build_plugins;
 use console::Console;
 use doctor_environment::remove_inherited_agent_environment;
 use support::{Core, HOMES};
@@ -493,41 +496,6 @@ fn several_outdated_plugins_are_each_named() {
         .count();
     assert_eq!(notices, 1, "Core declared the notice {notices} times");
     assert_living("SeveralOutdatedPluginsAreEachNamed");
-}
-
-/// A copy, in `root/plugins`, of the shipped plugins scripts/build-plugins
-/// assembles. The script runs once per test binary because it also installs
-/// into the plugin source directories and builds into target/.
-fn build_plugins(root: &Path) -> PathBuf {
-    static BUILT: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
-    let built = BUILT.get_or_init(|| {
-        let out = Path::new(env!("CARGO_TARGET_TMPDIR")).join("built-plugins");
-        let _ = std::fs::remove_dir_all(&out);
-        let status = Command::new(format!("{REPOSITORY}/scripts/build-plugins"))
-            .arg("--out")
-            .arg(&out)
-            .stdout(Stdio::null())
-            .status()
-            .unwrap();
-        assert!(status.success(), "scripts/build-plugins failed: {status}");
-        out
-    });
-    let out = root.join("plugins");
-    copy_tree(built, &out);
-    out
-}
-
-fn copy_tree(from: &Path, to: &Path) {
-    std::fs::create_dir_all(to).unwrap();
-    for entry in std::fs::read_dir(from).unwrap() {
-        let entry = entry.unwrap();
-        let target = to.join(entry.file_name());
-        if entry.file_type().unwrap().is_dir() {
-            copy_tree(&entry.path(), &target);
-        } else {
-            std::fs::copy(entry.path(), &target).unwrap();
-        }
-    }
 }
 
 fn without_core_notice(client: &Client) -> trailboss::sidebar::Declarations {

@@ -156,9 +156,11 @@ fn living_agent_tree_feature() {
     let feature = include_str!("../features/agent-tree.feature");
     let plan = include_str!("../plans/2026-10-10-trailboss.md");
     let scenario = "Scenario: Port the agent tree as the first widget-tree consumer";
+    // Plain scenarios from plans/2026-10-10-trailboss.md (2) and
+    // plans/2026-11-28-sidebar-status-dots.md (1).
     assert_eq!(
         feature.matches("Scenario:").count(),
-        2,
+        3,
         "unimplemented living scenarios"
     );
     let from_feature: Vec<_> = feature
@@ -2805,4 +2807,250 @@ fn executable_pty_preserves_existing_sidebar_and_splitter_gestures() {
             "{gesture}: {quiet}"
         );
     }
+}
+
+#[path = "support/built_plugins.rs"]
+mod built_plugins;
+
+/// Themed native-sidebar colors (src/sidebar.rs) for each status dot.
+type Rgb = (u8, u8, u8);
+/// The glyph a sidebar row starts with and that cell's foreground color.
+type Dot = (char, Option<Rgb>);
+const YELLOW: Rgb = (226, 162, 58);
+const BLUE: Rgb = (111, 143, 192);
+const VIOLET: Rgb = (181, 138, 232);
+const GREEN: Rgb = (123, 184, 121);
+const RED: Rgb = (208, 90, 85);
+const IDLE: Rgb = (74, 69, 80);
+
+/// A real Core whose sidebar is drawn by the compiled Agent Tree plugin that
+/// scripts/build-plugins assembles, with a "work" space.
+struct CompiledTree {
+    core: Core,
+    workspace_id: String,
+    tab_id: String,
+}
+impl CompiledTree {
+    fn start() -> Self {
+        let core = Core::new();
+        let plugins = built_plugins::build_plugins(&core.home);
+        let work = core.request(
+            "workspace.create",
+            json!({"label":"work", "cwd":core.home, "focus":true}),
+        );
+        let workspace_id = work["workspace"]["workspace_id"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        let tab_id = work["tab"]["tab_id"].as_str().unwrap().to_owned();
+        core.request("tab.rename", json!({"tab_id":tab_id, "label":"home"}));
+        core.request(
+            "plugin.link",
+            json!({"path":plugins.join("agent-tree"), "enabled":true}),
+        );
+        Self {
+            core,
+            workspace_id,
+            tab_id,
+        }
+    }
+    /// A new unfocused tab whose root pane reports `state` with `message`.
+    fn tab(&self, label: &str, state: &str, message: Option<&str>) -> Value {
+        let tab = self.core.request(
+            "tab.create",
+            json!({"workspace_id":self.workspace_id,"label":label,"cwd":self.core.home,"focus":false}),
+        );
+        self.report(&tab["root_pane"]["pane_id"], state, message);
+        tab
+    }
+    fn report(&self, pane_id: &Value, state: &str, message: Option<&str>) {
+        let mut params = json!({"pane_id":pane_id,"source":"dots","agent":"pi","state":state});
+        if let Some(message) = message {
+            params["message"] = json!(message);
+        }
+        self.core.request("pane.report_agent", params);
+    }
+    /// The native client's sidebar once `ready` holds for it.
+    fn native_sidebar(&self, ready: impl Fn(&NativeSidebar) -> bool) -> NativeSidebar {
+        let deadline = Instant::now() + Duration::from_secs(15);
+        let mut client = self.core.attach();
+        loop {
+            if let Err(error) = client.receive() {
+                assert!(
+                    error.to_string().contains("temporarily unavailable"),
+                    "{error}"
+                );
+            }
+            let sidebar = NativeSidebar::render(&client, &self.workspace_id, &self.tab_id);
+            if ready(&sidebar) {
+                return sidebar;
+            }
+            assert!(
+                Instant::now() < deadline,
+                "sidebar did not reach the expected state: {:#?}",
+                sidebar.described()
+            );
+        }
+    }
+}
+
+const NATIVE_WIDTH: u16 = 120;
+const NATIVE_HEIGHT: u16 = 30;
+/// The stock composition gives the sidebar one quarter of the width.
+const NATIVE_SIDEBAR_WIDTH: usize = NATIVE_WIDTH as usize / 4;
+
+/// What the shipped `trailboss` client draws: FrameRenderer through src/sidebar.rs.
+struct NativeSidebar {
+    rows: Vec<String>,
+    screen: ghostty_vt::Terminal,
+}
+impl NativeSidebar {
+    fn render(client: &Client, workspace_id: &str, tab_id: &str) -> Self {
+        crossterm::style::force_color_output(true);
+        let mut screen = ghostty_vt::Terminal::new(NATIVE_WIDTH, NATIVE_HEIGHT, 0).unwrap();
+        if let Some(declarations) = client.declarations.as_ref() {
+            let mut native = trailboss::core::Core::default();
+            native.update_session(
+                Some(workspace_id.to_owned()),
+                Some(tab_id.to_owned()),
+                client.primary.is_some(),
+            );
+            let mut bytes = Vec::new();
+            terminal::FrameRenderer::default()
+                .draw_frame(
+                    &mut bytes,
+                    client.primary.as_ref(),
+                    declarations,
+                    &native,
+                    terminal::Rect::viewport(NATIVE_WIDTH, NATIVE_HEIGHT),
+                )
+                .unwrap();
+            screen.write(&bytes);
+        }
+        let rows = screen
+            .screen_text_rows()
+            .unwrap()
+            .iter()
+            .map(|row| {
+                row.cells
+                    .iter()
+                    .take(NATIVE_SIDEBAR_WIDTH)
+                    .map(|cell| {
+                        cell.graphemes
+                            .first()
+                            .and_then(|ch| char::from_u32(*ch))
+                            .unwrap_or(' ')
+                    })
+                    .collect()
+            })
+            .collect();
+        Self { rows, screen }
+    }
+    fn row(&self, label: &str) -> Option<usize> {
+        self.rows
+            .iter()
+            .position(|row| row.split_whitespace().nth(1) == Some(label))
+    }
+    /// Each row with the color of its first drawn cell, for failure messages.
+    fn described(&self) -> Vec<String> {
+        (0..self.rows.len())
+            .filter(|y| !self.rows[*y].trim().is_empty())
+            .map(|y| {
+                let x = self.rows[y].chars().position(|ch| ch != ' ').unwrap_or(0);
+                let (_, color) = cell_style(&self.screen, y, x as u16);
+                format!(
+                    "{} {:?}",
+                    self.rows[y].trim_end(),
+                    color.map(|c| (c.r, c.g, c.b))
+                )
+            })
+            .collect()
+    }
+    /// The glyph and color the row labeled `label` starts with.
+    fn dot(&self, label: &str) -> Option<Dot> {
+        let y = self.row(label)?;
+        let x = self.rows[y].chars().position(|ch| ch != ' ')?;
+        let glyph = self.rows[y].chars().nth(x)?;
+        let (_, color) = cell_style(&self.screen, y, x as u16);
+        Some((glyph, color.map(|color| (color.r, color.g, color.b))))
+    }
+}
+
+/// The living scenario in features/agent-tree.feature matches the dots plan's text.
+fn assert_living_dots(title: &str) {
+    fn block(source: &str, title: &str) -> Vec<String> {
+        let mut lines = source.lines().skip_while(|line| {
+            !(line.trim().starts_with("Scenario") && line.trim().ends_with(&format!(": {title}")))
+        });
+        let mut block: Vec<String> = lines
+            .next()
+            .map(|line| line.trim().to_owned())
+            .into_iter()
+            .collect();
+        block.extend(
+            lines
+                .take_while(|line| {
+                    !line.trim().starts_with("Scenario")
+                        && !line.starts_with("<!--")
+                        && !line.starts_with('#')
+                })
+                .map(str::trim)
+                .filter(|line| !line.is_empty())
+                .map(str::to_owned),
+        );
+        block
+    }
+    let living = block(include_str!("../features/agent-tree.feature"), title);
+    assert!(!living.is_empty(), "living scenario missing: {title}");
+    assert_eq!(
+        living,
+        block(
+            include_str!("../plans/2026-11-28-sidebar-status-dots.md"),
+            title
+        ),
+        "living scenario drifted from the plan"
+    );
+}
+
+/// features/agent-tree.feature::EachStateHasItsOwnDot
+#[test]
+fn each_state_has_its_own_dot_in_the_native_client() {
+    let tree = CompiledTree::start();
+    // Tab label, reported state, reported message, expected glyph and color.
+    let states: [(&str, &str, Option<&str>, char, Rgb); 7] = [
+        ("working", "working", None, '●', YELLOW),
+        (
+            "background",
+            "waiting",
+            Some("awaiting background work"),
+            '●',
+            BLUE,
+        ),
+        ("question", "waiting", Some("question"), '●', VIOLET),
+        ("approval", "waiting", Some("approval"), '●', VIOLET),
+        // A turn that ends while its tab is unfocused leaves it done and unseen.
+        ("finished", "idle", None, '●', GREEN),
+        ("blocked", "blocked", None, '●', RED),
+        ("idle", "idle", None, '○', IDLE),
+    ];
+    for (label, state, message, _, _) in &states {
+        // An idle agent that never worked stays idle rather than done.
+        let first = if *label == "idle" { "idle" } else { "working" };
+        let tab = tree.tab(label, first, None);
+        if *state != first {
+            tree.report(&tab["root_pane"]["pane_id"], state, *message);
+        }
+    }
+    let sidebar = tree.native_sidebar(|sidebar| {
+        states
+            .iter()
+            .all(|(label, _, _, glyph, color)| sidebar.dot(label) == Some((*glyph, Some(*color))))
+    });
+    for (label, state, message, glyph, color) in &states {
+        eprintln!(
+            "DOT {label}: state={state} message={message:?} glyph={glyph} color={color:?} renderer=native client -> {:?}",
+            sidebar.dot(label)
+        );
+    }
+    assert_living_dots("EachStateHasItsOwnDot");
 }

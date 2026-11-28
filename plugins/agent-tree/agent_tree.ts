@@ -9,7 +9,7 @@ import { actionResponseLine, parseControlLine } from './control'
 import { declareTree, expandFocusedDestination } from './project'
 
 /** Trailboss compares this with the revision it was built with; raise it when the tree's output changes. */
-export const AGENT_TREE_REVISION = 1
+export const AGENT_TREE_REVISION = 2
 if (process.argv.includes('--revision')) {
   console.log(AGENT_TREE_REVISION)
   process.exit(0)
