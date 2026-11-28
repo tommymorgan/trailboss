@@ -30,6 +30,7 @@ mod platform;
 mod plugin_command;
 mod plugin_installations;
 mod plugin_paths;
+pub mod plugin_revision;
 mod popup_size;
 mod product_announcements;
 pub mod protocol;

@@ -34,11 +34,11 @@ Non-goals:
 > Shippable state: plugins built from this head answer `--revision` with the current number and show no warning. A plugin that answers anything else works as before, and the sidebar shows the muted line. Declaration bytes are unchanged, so an older Core accepts a new plugin and an older remote client accepts what a new Core forwards. This task ships a minimal `trailboss doctor` that lists outdated shipped plugins, so the line never names a missing command.
 > Boundary verification: tests/agent_tree.rs runs a real Core against (a) an install assembled by scripts/build-plugins at this head and (b) the retained compatibility-baseline plugins, and reads the rendered sidebar and `trailboss doctor` output in both. The retained baseline client attached to the new Core with a stale plugin still draws the plugin's rows. A manual run on a throwaway session pointed at `~/.local/lib/trailboss-question-cb98066e/plugins` shows the line.
 
-<!-- TODO -->
+<!-- DONE -->
 # Living: features/declarations.feature::OutdatedShippedPluginStillWorksAndIsFlagged
 # Action: creates
-# Status: TODO
-# Living updated: NO
+# Status: DONE
+# Living updated: YES
 Scenario Outline: OutdatedShippedPluginStillWorksAndIsFlagged
   Given a Core whose <plugin> plugin program <answer> when run with "--revision"
   And whose other three shipped plugins print the current revision

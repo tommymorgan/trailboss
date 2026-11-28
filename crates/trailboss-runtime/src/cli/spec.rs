@@ -31,6 +31,10 @@ pub(super) fn command() -> Command {
         .arg(flag("handoff").help("Opt into live handoff for remote attach (requires --remote)"))
         .subcommand(completion::command())
         .subcommand(status_command())
+        .subcommand(
+            Command::new("doctor")
+                .about("Report outdated shipped plugins; changes nothing"),
+        )
         .subcommand(config_command())
         .subcommand(machine::command())
         .subcommand(server_command())

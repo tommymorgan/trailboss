@@ -228,6 +228,12 @@ pub enum AppEvent {
         generation: u64,
         error: Option<String>,
     },
+    /// A shipped plugin's `--revision` probe finished for one stream generation.
+    PluginRevisionProbed {
+        key: (String, String),
+        generation: u64,
+        outdated: bool,
+    },
     /// A plugin action or event command finished.
     PluginCommandFinished {
         log_id: String,

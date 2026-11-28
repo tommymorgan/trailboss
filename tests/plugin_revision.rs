@@ -1,0 +1,383 @@
+//! Shipped plugins answer `--revision`; an outdated one keeps working and the
+//! sidebar's last line tells the user to run `trailboss doctor`.
+mod support;
+use serde_json::json;
+use std::{
+    path::{Path, PathBuf},
+    process::Command,
+    time::{Duration, Instant},
+};
+use support::{Core, HOMES};
+use trailboss::{core::Core as NativeCore, terminal, Client};
+use trailboss_runtime::plugin_revision::{expected_revision, OUTDATED_NOTICE};
+
+const REPOSITORY: &str = env!("CARGO_MANIFEST_DIR");
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Answer {
+    Current,
+    Error,
+    Lower,
+}
+
+struct Shipped {
+    directory: &'static str,
+    plugin_id: &'static str,
+    name: &'static str,
+    program: &'static str,
+}
+
+const SHIPPED: [Shipped; 4] = [
+    Shipped {
+        directory: "agent-tree",
+        plugin_id: "tommymorgan.agent-tree",
+        name: "Agent Tree",
+        program: "agent-tree",
+    },
+    Shipped {
+        directory: "stock-ui",
+        plugin_id: "tommymorgan.stock-ui",
+        name: "Stock UI",
+        program: "stock-ui",
+    },
+    Shipped {
+        directory: "sidebar-menus",
+        plugin_id: "tommymorgan.sidebar-menus",
+        name: "Sidebar Menus",
+        program: "sidebar-menus",
+    },
+    Shipped {
+        directory: "command-palette",
+        plugin_id: "tommymorgan.command-palette",
+        name: "Command Palette",
+        program: "command-palette",
+    },
+];
+
+/// The source program each shipped plugin runs, launched without its manifest.
+fn source_program(plugin: &Shipped) -> String {
+    match plugin.directory {
+        "agent-tree" => format!("bun {REPOSITORY}/plugins/agent-tree/agent_tree.ts"),
+        "stock-ui" => format!("bun {REPOSITORY}/plugins/agent-tree/stock.ts"),
+        "sidebar-menus" => format!("bun {REPOSITORY}/plugins/sidebar-menus/menus.ts"),
+        _ => env!("CARGO_BIN_EXE_trailboss-command-palette").to_owned(),
+    }
+}
+
+/// Writes the program a plugin's manifest launches. A current program is the
+/// real source program; a stale one answers `--revision` like an older build
+/// and otherwise still runs the real program.
+fn write_program(directory: &Path, plugin: &Shipped, answer: Answer) {
+    use std::os::unix::fs::PermissionsExt;
+    let revision = match answer {
+        Answer::Current => String::new(),
+        Answer::Error => {
+            "for arg; do [ \"$arg\" = --revision ] && { echo 'unknown mode' >&2; exit 1; }; done\n"
+                .to_owned()
+        }
+        Answer::Lower => format!(
+            "for arg; do [ \"$arg\" = --revision ] && {{ echo {}; exit 0; }}; done\n",
+            expected_revision(plugin.plugin_id).unwrap() - 1
+        ),
+    };
+    let path = directory.join(plugin.program);
+    std::fs::write(
+        &path,
+        format!(
+            "#!/bin/sh\n{revision}exec {} \"$@\"\n",
+            source_program(plugin)
+        ),
+    )
+    .unwrap();
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+}
+
+/// An install laid out like the package: one directory per shipped plugin,
+/// each with a manifest that launches the program beside it.
+fn install(root: &Path, answer: impl Fn(&str) -> Answer) -> PathBuf {
+    let plugins = root.join("plugins");
+    for plugin in &SHIPPED {
+        let directory = plugins.join(plugin.directory);
+        std::fs::create_dir_all(&directory).unwrap();
+        let manifest = std::fs::read_to_string(format!(
+            "{REPOSITORY}/plugins/{}/trailboss-plugin.toml",
+            plugin.directory
+        ))
+        .unwrap()
+        .replace("\"bun\", \"agent_tree.ts\"", "\"./agent-tree\"")
+        .replace("\"bun\", \"../agent-tree/stock.ts\"", "\"./stock-ui\"")
+        .replace("\"bun\", \"menus.ts\"", "\"./sidebar-menus\"")
+        .replace(
+            "\"../../target/debug/trailboss-command-palette\"",
+            "\"./command-palette\"",
+        );
+        std::fs::write(directory.join("trailboss-plugin.toml"), manifest).unwrap();
+        write_program(&directory, plugin, answer(plugin.name));
+    }
+    plugins
+}
+
+struct Session {
+    core: Core,
+    workspace_id: String,
+    tab_id: String,
+}
+
+impl Session {
+    fn start(answer: impl Fn(&str) -> Answer) -> Self {
+        Self::start_with(answer, |_| true)
+    }
+    fn start_with(answer: impl Fn(&str) -> Answer, enabled: impl Fn(&str) -> bool) -> Self {
+        let core = Core::new();
+        let plugins = install(&core.home, answer);
+        let work = core.request(
+            "workspace.create",
+            json!({"label":"work", "cwd":core.home, "focus":true}),
+        );
+        let workspace_id = work["workspace"]["workspace_id"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        let tab_id = work["tab"]["tab_id"].as_str().unwrap().to_owned();
+        core.request("tab.rename", json!({"tab_id":tab_id, "label":"build"}));
+        for plugin in &SHIPPED {
+            core.request(
+                "plugin.link",
+                json!({"path":plugins.join(plugin.directory), "enabled":enabled(plugin.name)}),
+            );
+        }
+        Self {
+            core,
+            workspace_id,
+            tab_id,
+        }
+    }
+
+    /// A freshly attached client's view of the application, once the sidebar
+    /// shows the "work" header and the "build" row and `ready` holds.
+    fn frame(&self, ready: impl Fn(&Frame) -> bool) -> Frame {
+        let deadline = Instant::now() + Duration::from_secs(15);
+        let mut client = self.core.attach();
+        loop {
+            // The client's read timeout lets an unchanged view be re-checked.
+            if let Err(error) = client.receive() {
+                assert!(
+                    error.to_string().contains("temporarily unavailable"),
+                    "{error}"
+                );
+            }
+            let frame = Frame::render(&client, &self.workspace_id, &self.tab_id);
+            if frame.shows_work_and_build() && ready(&frame) {
+                return frame;
+            }
+            assert!(
+                Instant::now() < deadline,
+                "sidebar did not reach the expected state: {:#?}",
+                frame.rows
+            );
+        }
+    }
+
+    fn cli(&self, args: &[&str]) -> (i32, String) {
+        let mut command = Command::new(support::executable());
+        command.args(["--session", &self.core.name]).args(args);
+        for key in HOMES {
+            command.env(key, &self.core.home);
+        }
+        for (key, _) in std::env::vars_os().filter(|(key, _)| {
+            let name = key.to_string_lossy();
+            name.starts_with("TRAILBOSS_") || name.starts_with("HERDR_")
+        }) {
+            command.env_remove(key);
+        }
+        command.env("TRAILBOSS_CONFIG_PATH", self.core.home.join("config.toml"));
+        let output = command.output().unwrap();
+        (
+            output.status.code().unwrap(),
+            String::from_utf8(output.stdout).unwrap(),
+        )
+    }
+}
+
+const WIDTH: u16 = 80;
+const HEIGHT: u16 = 24;
+/// The stock composition gives the sidebar one quarter of the width.
+const SIDEBAR_WIDTH: usize = WIDTH as usize / 4;
+/// The palette's color for the "muted" role.
+const MUTED: (u8, u8, u8) = (111, 104, 117);
+
+struct Frame {
+    rows: Vec<String>,
+    screen: ghostty_vt::Terminal,
+}
+
+impl Frame {
+    fn render(client: &Client, workspace_id: &str, tab_id: &str) -> Self {
+        let mut screen = ghostty_vt::Terminal::new(WIDTH, HEIGHT, 0).unwrap();
+        if let Some(declarations) = client.declarations.as_ref() {
+            let mut native = NativeCore::default();
+            native.update_session(
+                Some(workspace_id.to_owned()),
+                Some(tab_id.to_owned()),
+                client.primary.is_some(),
+            );
+            let mut bytes = Vec::new();
+            terminal::FrameRenderer::default()
+                .draw_frame(
+                    &mut bytes,
+                    client.primary.as_ref(),
+                    declarations,
+                    &native,
+                    terminal::Rect::viewport(WIDTH, HEIGHT),
+                )
+                .unwrap();
+            screen.write(&bytes);
+        }
+        let rows = screen
+            .screen_text_rows()
+            .unwrap()
+            .iter()
+            .map(|row| {
+                row.cells
+                    .iter()
+                    .map(|cell| {
+                        cell.graphemes
+                            .first()
+                            .and_then(|ch| char::from_u32(*ch))
+                            .unwrap_or(' ')
+                    })
+                    .collect()
+            })
+            .collect();
+        Self { rows, screen }
+    }
+    fn sidebar(&self) -> Vec<String> {
+        self.rows
+            .iter()
+            .map(|row| row.chars().take(SIDEBAR_WIDTH).collect())
+            .collect()
+    }
+    fn shows_work_and_build(&self) -> bool {
+        let sidebar = self.sidebar();
+        sidebar.iter().any(|row| row.contains("work"))
+            && sidebar.iter().any(|row| row.contains("build"))
+    }
+    fn last_sidebar_line(&self) -> String {
+        self.sidebar().last().unwrap().trim().to_owned()
+    }
+    fn notice_lines(&self) -> usize {
+        self.sidebar()
+            .iter()
+            .filter(|row| row.trim() == OUTDATED_NOTICE)
+            .count()
+    }
+    fn last_line_color(&self) -> Option<(u8, u8, u8)> {
+        let y = usize::from(HEIGHT) - 1;
+        let x = self.rows[y].chars().position(|ch| ch == 'r')?;
+        let mut state = ghostty_vt::RenderState::new().unwrap();
+        state.update(&self.screen).unwrap();
+        let mut storage = ghostty_vt::RowIterator::new().unwrap();
+        let mut rows = state.populate_row_iterator(&mut storage).unwrap();
+        for _ in 0..=y {
+            assert!(rows.next());
+        }
+        let mut cell_storage = ghostty_vt::RowCells::new().unwrap();
+        let mut cells = rows.populate_cells(&mut cell_storage).unwrap();
+        cells.select(x as u16).unwrap();
+        cells
+            .fg_color()
+            .unwrap()
+            .map(|color| (color.r, color.g, color.b))
+    }
+}
+
+/// The living scenario in features/declarations.feature matches the plan's text.
+fn assert_living(title: &str) {
+    fn block(source: &str, title: &str) -> Vec<String> {
+        let mut lines = source.lines().skip_while(|line| {
+            !(line.trim().starts_with("Scenario") && line.trim().ends_with(&format!(": {title}")))
+        });
+        let mut block: Vec<String> = lines
+            .next()
+            .map(|line| line.trim().to_owned())
+            .into_iter()
+            .collect();
+        block.extend(
+            lines
+                .take_while(|line| {
+                    !line.trim().starts_with("Scenario")
+                        && !line.starts_with("<!--")
+                        && !line.starts_with('#')
+                })
+                .map(str::trim)
+                .filter(|line| !line.is_empty())
+                .map(str::to_owned),
+        );
+        block
+    }
+    let living = block(include_str!("../features/declarations.feature"), title);
+    assert!(!living.is_empty(), "living scenario missing: {title}");
+    assert_eq!(
+        living,
+        block(
+            include_str!("../plans/2026-11-28-sidebar-status-dots.md"),
+            title
+        ),
+        "living scenario drifted from the plan"
+    );
+}
+
+fn assert_flagged(session: &Session, outdated: &[&str]) {
+    crossterm::style::force_color_output(true);
+    let frame = session.frame(|frame| frame.last_sidebar_line() == OUTDATED_NOTICE);
+    assert_eq!(frame.notice_lines(), 1, "{:#?}", frame.rows);
+    assert_eq!(frame.last_line_color(), Some(MUTED), "{:#?}", frame.rows);
+    let (code, stdout) = session.cli(&["doctor"]);
+    let expected: Vec<String> = outdated
+        .iter()
+        .map(|name| format!("{name} plugin is outdated"))
+        .collect();
+    let printed: Vec<&str> = stdout.lines().collect();
+    for line in &expected {
+        assert!(
+            printed.contains(&line.as_str()),
+            "doctor printed {stdout:?}"
+        );
+    }
+    assert_eq!(printed.len(), expected.len(), "doctor printed {stdout:?}");
+    assert_eq!(code, 1, "doctor printed {stdout:?}");
+    let (code, stdout) = session.cli(&["plugin", "list"]);
+    assert_eq!(code, 0, "{stdout}");
+    for plugin in &SHIPPED {
+        let line = stdout
+            .lines()
+            .find(|line| line.contains(&format!("{} ({})", plugin.plugin_id, plugin.name)))
+            .unwrap_or_else(|| panic!("plugin list omitted {}: {stdout}", plugin.name));
+        assert_eq!(
+            line.contains("outdated"),
+            outdated.contains(&plugin.name),
+            "{line}"
+        );
+    }
+}
+
+#[test]
+fn outdated_shipped_plugin_still_works_and_is_flagged() {
+    assert_living("OutdatedShippedPluginStillWorksAndIsFlagged");
+    for (outdated, answer) in [
+        ("Agent Tree", Answer::Error),
+        ("Agent Tree", Answer::Lower),
+        ("Stock UI", Answer::Error),
+        ("Sidebar Menus", Answer::Error),
+        ("Command Palette", Answer::Error),
+    ] {
+        let session = Session::start(|name| {
+            if name == outdated {
+                answer
+            } else {
+                Answer::Current
+            }
+        });
+        assert_flagged(&session, &[outdated]);
+    }
+}

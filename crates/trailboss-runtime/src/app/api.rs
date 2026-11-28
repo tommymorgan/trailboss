@@ -53,6 +53,11 @@ impl App {
                 generation,
                 error,
             } => self.handle_plugin_ui_stream_finished(key, generation, error),
+            AppEvent::PluginRevisionProbed {
+                key,
+                generation,
+                outdated,
+            } => self.handle_plugin_revision_probed(key, generation, outdated),
             AppEvent::WorktreeReadFinished(result) => {
                 let changes_workspace = matches!(
                     &result.request.method,
@@ -204,6 +209,15 @@ impl App {
         } = ev
         {
             self.handle_plugin_ui_stream_finished(key, generation, error);
+            return Vec::new();
+        }
+        if let AppEvent::PluginRevisionProbed {
+            key,
+            generation,
+            outdated,
+        } = ev
+        {
+            self.handle_plugin_revision_probed(key, generation, outdated);
             return Vec::new();
         }
 

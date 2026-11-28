@@ -168,6 +168,7 @@ impl App {
                 lease,
             ) {
                 Ok((stop, forward)) => {
+                    start_revision_probe(&plugin, key.clone(), generation, &self.event_tx);
                     self.plugin_ui_streams.insert(
                         key,
                         PluginUiStream {
@@ -184,7 +185,32 @@ impl App {
                 }
             }
         }
+        // A disabled or removed plugin is no longer probed, so it is not outdated.
+        let streams = &self.plugin_ui_streams;
+        self.state
+            .outdated_shipped_plugins
+            .retain(|plugin_id| streams.keys().any(|key| &key.0 == plugin_id));
         self.refresh_dynamic_plugin_ui();
+    }
+
+    pub(crate) fn handle_plugin_revision_probed(
+        &mut self,
+        key: (String, String),
+        generation: u64,
+        outdated: bool,
+    ) -> bool {
+        if self
+            .plugin_ui_streams
+            .get(&key)
+            .is_none_or(|stream| stream.generation != generation)
+        {
+            return false;
+        }
+        if outdated {
+            self.state.outdated_shipped_plugins.insert(key.0)
+        } else {
+            self.state.outdated_shipped_plugins.remove(&key.0)
+        }
     }
 
     pub(crate) fn handle_plugin_ui_stream_rows(
@@ -234,6 +260,31 @@ impl App {
         }
         changed
     }
+}
+
+/// Probe a shipped plugin's program when its stream starts. The answer is
+/// tied to that stream generation, so a restarted stream is probed again.
+fn start_revision_probe(
+    plugin: &InstalledPluginInfo,
+    key: (String, String),
+    generation: u64,
+    event_tx: &tokio::sync::mpsc::Sender<crate::events::AppEvent>,
+) {
+    if crate::plugin_revision::expected_revision(&plugin.plugin_id).is_none()
+        || tokio::runtime::Handle::try_current().is_err()
+    {
+        return;
+    }
+    let plugin = plugin.clone();
+    let event_tx = event_tx.clone();
+    tokio::task::spawn_blocking(move || {
+        let outdated = crate::plugin_revision::is_outdated(&plugin);
+        let _ = event_tx.blocking_send(crate::events::AppEvent::PluginRevisionProbed {
+            key,
+            generation,
+            outdated,
+        });
+    });
 }
 
 fn start_plugin_ui_stream(

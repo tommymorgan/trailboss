@@ -71,13 +71,56 @@ pub(crate) fn sidebar_plugin_ui_rows(
     let rows =
         api::plugins::sidebar_ui_rows(&app.state.installed_plugins, &app.state.plugin_ui_dynamic);
     api::plugins::commands::projection(&app.state, rows, session_switch, tab_transfer).map(
-        |(commands, ui)| crate::protocol::endpoint::EndpointPluginUi {
-            boot_id: app.state.command_boot_id.clone(),
-            revision: 0,
-            ui,
-            commands,
+        |(commands, mut ui)| {
+            if !app.state.outdated_shipped_plugins.is_empty() {
+                ui.push(outdated_plugin_notice());
+            }
+            crate::protocol::endpoint::EndpointPluginUi {
+                boot_id: app.state.command_boot_id.clone(),
+                revision: 0,
+                ui,
+                commands,
+            }
         },
     )
+}
+
+/// Core's own sidebar line asking the user to run `trailboss doctor`. It uses
+/// the existing footer-right zone, so clients that predate it draw it too.
+fn outdated_plugin_notice() -> crate::protocol::endpoint::EndpointPluginUiItem {
+    use crate::protocol::widgets::{Context, Declaration, Node, Placement, Zone};
+    crate::protocol::endpoint::EndpointPluginUiItem {
+        plugin_id: "trailboss.core".to_owned(),
+        ui_id: "trailboss.outdated-plugins".to_owned(),
+        title: String::new(),
+        command_inputs: Vec::new(),
+        action: None,
+        tab_id: None,
+        workspace_id: None,
+        pane_id: None,
+        segments: Vec::new(),
+        declaration: Some(Declaration {
+            trailboss: "widget_tree".to_owned(),
+            version: 1,
+            zones: vec![Placement {
+                zone: Zone::FooterRight,
+                tree: Node::Column {
+                    children: vec![Node::Row {
+                        children: vec![Node::Label {
+                            text: crate::plugin_revision::OUTDATED_NOTICE.to_owned(),
+                            role: "muted".to_owned(),
+                            tone: None,
+                        }],
+                        action: None,
+                        context: Context::default(),
+                        menu: None,
+                    }],
+                },
+            }],
+            composition: None,
+            fragments: Vec::new(),
+        }),
+    }
 }
 
 /// Full application: AppState + runtime concerns (event channels, async I/O).
@@ -613,6 +656,7 @@ impl App {
             plugin_ui_dynamic: std::collections::HashMap::new(),
             plugin_ui_refresh_in_flight: std::collections::HashMap::new(),
             plugin_ui_refresh_dirty: std::collections::HashSet::new(),
+            outdated_shipped_plugins: std::collections::BTreeSet::new(),
             host_terminal_theme: crate::terminal_theme::TerminalTheme::default(),
             host_cell_size: crate::kitty_graphics::HostCellSize::default(),
             session_dirty: false,

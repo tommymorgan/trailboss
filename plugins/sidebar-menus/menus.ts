@@ -122,6 +122,13 @@ export async function closeSpace(socketPath: string, workspaceId: string) {
   }
 }
 
+/** Trailboss compares this with the revision it was built with; raise it when the menus change. */
+export const SIDEBAR_MENUS_REVISION = 1
+
+if (import.meta.main && process.argv.includes('--revision')) {
+  console.log(SIDEBAR_MENUS_REVISION)
+  process.exit(0)
+}
 if (import.meta.main && process.argv[2] === '--close-space') {
   await closeSpace(
     z.string().min(1).parse(process.env.HERDR_SOCKET_PATH),

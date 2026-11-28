@@ -98,6 +98,7 @@ fn run() -> io::Result<()> {
                 | "terminal"
                 | "api"
                 | "status"
+                | "doctor"
                 | "server"
                 | "session"
                 | "workspace"

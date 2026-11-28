@@ -424,7 +424,15 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     }
 }
 
+/// Trailboss compares this with the revision it was built with; raise it
+/// whenever the palette's output changes in a way a user can see.
+const REVISION: u32 = 1;
+
 fn main() {
+    if std::env::args().any(|arg| arg == "--revision") {
+        println!("{REVISION}");
+        return;
+    }
     if let Err(error) = run() {
         eprintln!("command-palette: {error}");
         std::process::exit(1);

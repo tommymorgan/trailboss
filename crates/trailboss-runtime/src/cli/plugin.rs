@@ -1338,11 +1338,15 @@ fn print_plugin_list_human(response: &serde_json::Value) -> std::io::Result<i32>
         plugins.len(),
         if plugins.len() == 1 { "" } else { "s" }
     );
+    let outdated: Vec<String> = super::doctor::outdated_shipped_plugins(&plugins)
+        .into_iter()
+        .map(|plugin| plugin.plugin_id.clone())
+        .collect();
     for plugin in plugins {
-        let enabled = if plugin.enabled {
-            "enabled"
-        } else {
-            "disabled"
+        let enabled = match (plugin.enabled, outdated.contains(&plugin.plugin_id)) {
+            (true, true) => "enabled outdated",
+            (true, false) => "enabled",
+            (false, _) => "disabled",
         };
         let warning = if plugin.warnings.is_empty() {
             String::new()

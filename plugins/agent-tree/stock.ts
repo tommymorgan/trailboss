@@ -83,6 +83,13 @@ function renameModal(kind: 'space' | 'tab'): Widget {
   }
 }
 
+/** Trailboss compares this with the revision it was built with; raise it when the composition changes. */
+export const STOCK_UI_REVISION = 1
+
+if (import.meta.main && process.argv.includes('--revision')) {
+  console.log(STOCK_UI_REVISION)
+  process.exit(0)
+}
 if (import.meta.main) {
   const socket = z.string().min(1).parse(process.env.HERDR_SOCKET_PATH)
   const store = createTrailbossStore(socket)

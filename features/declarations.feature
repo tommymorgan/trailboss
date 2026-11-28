@@ -35,3 +35,21 @@ Feature: Public declarations determine application composition
     Given the running client displays a producer’s widget tree
     When the producer emits new widget declarations by replacing its widget tree with changed text and nesting
     Then the visible UI changes to the replacement tree without rebuilding or restarting the client
+
+  Scenario Outline: OutdatedShippedPluginStillWorksAndIsFlagged
+    Given a Core whose <plugin> plugin program <answer> when run with "--revision"
+    And whose other three shipped plugins print the current revision
+    And a space "work" with a tab "build"
+    When the sidebar is rendered
+    Then the sidebar shows the "work" header and the "build" row
+    And the last sidebar line reads "run trailboss doctor" in the muted color
+    And "trailboss doctor" prints "<plugin> plugin is outdated" and exits 1
+    And "trailboss plugin list" marks "<plugin>" as outdated and no other plugin
+
+    Examples:
+      | plugin          | answer                                   |
+      | Agent Tree      | exits with an error (a 2026-10-27 build) |
+      | Agent Tree      | prints a revision one lower than current |
+      | Stock UI        | exits with an error                      |
+      | Sidebar Menus   | exits with an error                      |
+      | Command Palette | exits with an error                      |

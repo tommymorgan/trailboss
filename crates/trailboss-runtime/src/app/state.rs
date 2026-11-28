@@ -892,6 +892,9 @@ pub struct AppState {
     pub(crate) plugin_ui_refresh_in_flight: std::collections::HashMap<String, (String, String)>,
     /// Dynamic entries whose refresh command must run again.
     pub(crate) plugin_ui_refresh_dirty: std::collections::HashSet<(String, String)>,
+    /// Shipped plugins whose running stream's program answered `--revision`
+    /// with less than the revision this Core was built with.
+    pub(crate) outdated_shipped_plugins: std::collections::BTreeSet<String>,
     /// Resolved host terminal default colors for theming embedded panes.
     pub host_terminal_theme: TerminalTheme,
     /// Last known foreground host terminal cell size in pixels.
@@ -1134,6 +1137,7 @@ impl AppState {
             plugin_ui_dynamic: std::collections::HashMap::new(),
             plugin_ui_refresh_in_flight: std::collections::HashMap::new(),
             plugin_ui_refresh_dirty: std::collections::HashSet::new(),
+            outdated_shipped_plugins: std::collections::BTreeSet::new(),
             host_terminal_theme: TerminalTheme::default(),
             host_cell_size: crate::kitty_graphics::HostCellSize::default(),
             session_dirty: false,
