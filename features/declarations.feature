@@ -70,3 +70,9 @@ Feature: Public declarations determine application composition
     When the sidebar is rendered
     Then no sidebar line reads "run trailboss doctor"
     And the footer's existing controls are unchanged
+
+  Scenario: DisabledPluginIsNotCalledOutdated
+    Given a Core whose Sidebar Menus plugin is disabled
+    And whose other three shipped plugins print the current revision
+    When the sidebar is rendered
+    Then no sidebar line reads "run trailboss doctor"

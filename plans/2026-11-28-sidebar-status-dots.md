@@ -89,11 +89,11 @@ Scenario: CurrentShippedPluginsShowNoWarning
   Then no sidebar line reads "run trailboss doctor"
   And the footer's existing controls are unchanged
 
-<!-- TODO -->
+<!-- DONE -->
 # Living: features/declarations.feature::DisabledPluginIsNotCalledOutdated
 # Action: creates
-# Status: TODO
-# Living updated: NO
+# Status: DONE
+# Living updated: YES
 Scenario: DisabledPluginIsNotCalledOutdated
   Given a Core whose Sidebar Menus plugin is disabled
   And whose other three shipped plugins print the current revision

@@ -534,3 +534,26 @@ fn current_shipped_plugins_show_no_warning() {
     assert_eq!(published, declarations, "Core added sidebar content");
     assert_living("CurrentShippedPluginsShowNoWarning");
 }
+
+#[test]
+fn disabled_plugin_is_not_called_outdated() {
+    let stale_menus = |name: &str| {
+        if name == "Sidebar Menus" {
+            Answer::Error
+        } else {
+            Answer::Current
+        }
+    };
+    let session = Session::start_with(stale_menus, |name| name != "Sidebar Menus");
+    let frame = session.settled_frame();
+    assert_eq!(frame.notice_lines(), 0, "{:#?}", frame.rows);
+    // A plugin disabled while it is flagged stops being called outdated.
+    let session = Session::start(stale_menus);
+    session.frame(|frame| frame.last_sidebar_line() == OUTDATED_NOTICE);
+    session.core.request(
+        "plugin.disable",
+        json!({"plugin_id":"tommymorgan.sidebar-menus"}),
+    );
+    session.frame(|frame| frame.notice_lines() == 0);
+    assert_living("DisabledPluginIsNotCalledOutdated");
+}
