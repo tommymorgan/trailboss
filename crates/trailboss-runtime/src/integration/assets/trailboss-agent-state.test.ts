@@ -889,6 +889,27 @@ test("Pi prompt outranks background waiting", async () => {
   ]);
 });
 
+test("Pi prompt while idle returns to idle", async () => {
+  const requests = await startRecordingServer("pi-prompt-idle");
+  const { handlers, pi } = createExtensionHarness();
+  const { default: install } = await importFresh("./pi/trailboss-agent-state.ts");
+  install(pi);
+
+  const context = piContext(() => true);
+  await handlers.get("session_start")?.({ reason: "startup" }, context);
+  await waitFor(() => requestStates(requests).length === 1);
+
+  handlers.get("ui_prompt_start")?.({ kind: "select" }, context);
+  await waitFor(() => requestStates(requests).at(-1) === "waiting");
+  handlers.get("ui_prompt_end")?.({}, context);
+  await waitFor(() => requestStates(requests).at(-1) === "idle");
+  expect(requestStateMessages(requests)).toEqual([
+    ["idle", undefined],
+    ["waiting", "prompt"],
+    ["idle", undefined],
+  ]);
+});
+
 test("Pi background label change sends no transient idle", async () => {
   const requests = await startRecordingServer("pi-background-label");
   const { eventHandlers, handlers, pi } = createExtensionHarness();

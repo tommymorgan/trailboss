@@ -63,3 +63,10 @@ Feature: Pi agent status reporting
     Then Trailboss receives state "waiting" with message "prompt"
     When Pi emits ui_prompt_end while the background runs remain
     Then Trailboss receives state "waiting" with message "awaiting background work"
+
+  Scenario: PiPromptWhileIdleReturnsToIdle
+    Given a Pi TUI root session has reported idle
+    When Pi emits ui_prompt_start with kind "select"
+    Then Trailboss receives state "waiting" with message "prompt"
+    When Pi emits ui_prompt_end
+    Then Trailboss receives state "idle"
