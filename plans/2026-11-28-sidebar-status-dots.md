@@ -325,11 +325,11 @@ Scenario: NeedsYouWinsOverBackgroundInOneTab
   When the sidebar is rendered
   Then the "split" row starts with "●" in violet
 
-<!-- TODO -->
+<!-- DONE -->
 # Living: features/agent-tree.feature::SpaceHeaderShowsBlueAndVioletSeparately
 # Action: creates
-# Status: TODO
-# Living updated: NO
+# Status: DONE
+# Living updated: YES
 Scenario: SpaceHeaderShowsBlueAndVioletSeparately
   Given a space "work" with a tab waiting with message "awaiting background work"
   And a tab in "work" waiting with message "approval"

@@ -157,10 +157,10 @@ fn living_agent_tree_feature() {
     let plan = include_str!("../plans/2026-10-10-trailboss.md");
     let scenario = "Scenario: Port the agent tree as the first widget-tree consumer";
     // Plain scenarios from plans/2026-10-10-trailboss.md (2) and
-    // plans/2026-11-28-sidebar-status-dots.md (4).
+    // plans/2026-11-28-sidebar-status-dots.md (5).
     assert_eq!(
         feature.matches("Scenario:").count(),
-        6,
+        7,
         "unimplemented living scenarios"
     );
     let from_feature: Vec<_> = feature
@@ -2986,6 +2986,25 @@ impl NativeSidebar {
             })
             .collect()
     }
+    /// The status dots, with their colors, on the header of the space `label`.
+    fn header_dots(&self, label: &str) -> Vec<Dot> {
+        let Some(y) = self
+            .rows
+            .iter()
+            .position(|row| row.split_whitespace().next() == Some(label))
+        else {
+            return Vec::new();
+        };
+        self.rows[y]
+            .chars()
+            .enumerate()
+            .filter(|(_, ch)| matches!(ch, '●' | '○' | '?'))
+            .map(|(x, ch)| {
+                let (_, color) = cell_style(&self.screen, y, x as u16);
+                (ch, color.map(|color| (color.r, color.g, color.b)))
+            })
+            .collect()
+    }
     /// The glyph and color the row labeled `label` starts with.
     fn dot(&self, label: &str) -> Option<Dot> {
         let y = self.row(label)?;
@@ -3146,4 +3165,47 @@ fn a_tab_with_a_background_pane_and_a_question_pane_is_violet() {
         sidebar.dot("split")
     );
     assert_living_dots("NeedsYouWinsOverBackgroundInOneTab");
+}
+
+/// features/agent-tree.feature::SpaceHeaderShowsBlueAndVioletSeparately
+#[test]
+fn a_space_header_shows_background_and_needs_you_as_separate_dots() {
+    let tree = CompiledTree::start();
+    tree.tab("busy", "working", None);
+    tree.tab("asks", "working", None);
+    let tabs = tree.core.request("session.snapshot", json!({}))["snapshot"]["panes"].clone();
+    let pane = |label: &str| {
+        let tab = tree.core.request("session.snapshot", json!({}))["snapshot"]["tabs"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|tab| tab["label"] == label)
+            .unwrap()["tab_id"]
+            .clone();
+        tabs.as_array()
+            .unwrap()
+            .iter()
+            .find(|pane| pane["tab_id"] == tab)
+            .unwrap()["pane_id"]
+            .clone()
+    };
+    tree.report(&pane("busy"), "waiting", Some("awaiting background work"));
+    tree.report(&pane("asks"), "waiting", Some("approval"));
+    let count = |dots: &[Dot], color: Rgb| {
+        dots.iter()
+            .filter(|dot| **dot == ('●', Some(color)))
+            .count()
+    };
+    let sidebar = tree.native_sidebar(|sidebar| {
+        let dots = sidebar.header_dots("work");
+        count(&dots, BLUE) == 1 && count(&dots, VIOLET) == 1
+    });
+    let dots = sidebar.header_dots("work");
+    assert_eq!(
+        dots.iter().filter(|(glyph, _)| *glyph == '●').count(),
+        2,
+        "{dots:?}"
+    );
+    eprintln!("DOT work header: {dots:?} renderer=native client");
+    assert_living_dots("SpaceHeaderShowsBlueAndVioletSeparately");
 }

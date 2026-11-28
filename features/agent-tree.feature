@@ -77,3 +77,9 @@ Feature: Agent-tree declarations
     And the other pane is waiting with message "question"
     When the sidebar is rendered
     Then the "split" row starts with "●" in violet
+
+  Scenario: SpaceHeaderShowsBlueAndVioletSeparately
+    Given a space "work" with a tab waiting with message "awaiting background work"
+    And a tab in "work" waiting with message "approval"
+    When the sidebar is rendered
+    Then the "work" header shows one blue "●" and one violet "●"
