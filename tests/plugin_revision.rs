@@ -394,10 +394,11 @@ fn assert_flagged(session: &Session, outdated: &[&str]) {
             "doctor printed {stdout:?}"
         );
     }
-    // The client/server and reporter checks each add their "ok" line.
+    // Each outdated plugin adds a fix line; the client/server and reporter
+    // checks each add their "ok" line.
     assert_eq!(
         printed.len(),
-        expected.len() + 2,
+        expected.len() * 2 + 2,
         "doctor printed {stdout:?}"
     );
     assert_eq!(code, 1, "doctor printed {stdout:?}");
@@ -689,11 +690,16 @@ fn older_remote_client_still_draws_the_sidebar() {
     let session = Session::link(core, &plugins, |_| true);
     let (code, stdout) = session.cli(&["doctor"]);
     assert_eq!(
-        (code, stdout.as_str()),
+        (code, stdout.lines().take(3).collect::<Vec<_>>()),
         (
             1,
-            "client and server: ok\nagent reporters: ok\nAgent Tree plugin is outdated\n"
-        )
+            vec![
+                "client and server: ok",
+                "agent reporters: ok",
+                "Agent Tree plugin is outdated"
+            ]
+        ),
+        "doctor printed {stdout:?}"
     );
     let mut command = portable_pty::CommandBuilder::new(older);
     command.args(["--session", &session.core.name]);
@@ -945,11 +951,16 @@ fn revision_probe_stops_waiting_when_a_descendant_holds_stdout() {
     );
     let (code, stdout, took) = doctor(&core);
     assert_eq!(
-        (code, stdout.as_str()),
+        (code, stdout.lines().take(3).collect::<Vec<_>>()),
         (
             1,
-            "client and server: ok\nagent reporters: ok\nStock UI plugin is outdated\n"
-        )
+            vec![
+                "client and server: ok",
+                "agent reporters: ok",
+                "Stock UI plugin is outdated"
+            ]
+        ),
+        "doctor printed {stdout:?}"
     );
     assert!(took < Duration::from_secs(8), "doctor took {took:?}");
 }

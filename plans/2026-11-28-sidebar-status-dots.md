@@ -201,11 +201,11 @@ Scenario: ServerWithoutBuildIdentityFallsBackToVersion
   Then it prints that the server's build could not be identified and compares version strings only
   And it does not crash
 
-<!-- TODO -->
+<!-- DONE -->
 # Living: features/doctor.feature::OutdatedPluginIsNamedWithItsFix
 # Action: creates
-# Status: TODO
-# Living updated: NO
+# Status: DONE
+# Living updated: YES
 Scenario: OutdatedPluginIsNamedWithItsFix
   Given a Core whose Sidebar Menus plugin program exits with an error when run with "--revision"
   When I run "trailboss doctor"

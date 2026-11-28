@@ -228,3 +228,40 @@ fn server_without_build_identity_falls_back_to_version() {
     assert!(matches!(code, 0 | 1), "doctor exited {code}: {stdout:?}");
     assert_living("ServerWithoutBuildIdentityFallsBackToVersion");
 }
+
+#[test]
+fn outdated_plugin_is_named_with_its_fix() {
+    use std::os::unix::fs::PermissionsExt;
+    let core = Core::new();
+    let directory = core.home.join("plugins").join("sidebar-menus");
+    std::fs::create_dir_all(&directory).unwrap();
+    std::fs::write(
+        directory.join("trailboss-plugin.toml"),
+        "id = \"tommymorgan.sidebar-menus\"\nname = \"Sidebar Menus\"\nversion = \"0.1.0\"\n\
+         min_herdr_version = \"0.9.0\"\nplatforms = [\"linux\", \"macos\"]\n\n\
+         [[ui]]\nid = \"menus\"\nsurface = \"sidebar\"\ncommand = [\"./sidebar-menus\"]\nstream = true\n",
+    )
+    .unwrap();
+    let program = directory.join("sidebar-menus");
+    std::fs::write(&program, "#!/bin/sh\necho 'unknown mode' >&2\nexit 1\n").unwrap();
+    std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
+    core.request("plugin.link", json!({"path":directory, "enabled":true}));
+    let listed = core.request("plugin.list", json!({}));
+    let root = listed["plugins"][0]["plugin_root"]
+        .as_str()
+        .unwrap_or_else(|| panic!("{listed}"))
+        .to_owned();
+    let (code, stdout) = doctor(&core.home, &core.name);
+    let lines: Vec<&str> = stdout.lines().collect();
+    let named = lines
+        .iter()
+        .position(|line| *line == "Sidebar Menus plugin is outdated")
+        .unwrap_or_else(|| panic!("doctor printed {stdout:?}"));
+    let fix = lines.get(named + 1).copied().unwrap_or_default();
+    assert!(
+        fix.starts_with("fix: ") && fix.contains(&root) && fix.contains("scripts/build-plugins"),
+        "doctor printed {stdout:?}"
+    );
+    assert_eq!(code, 1, "doctor printed {stdout:?}");
+    assert_living("OutdatedPluginIsNamedWithItsFix");
+}

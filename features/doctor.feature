@@ -27,3 +27,9 @@ Feature: trailboss doctor reports everything that is out of date
     When I run "trailboss doctor"
     Then it prints that the server's build could not be identified and compares version strings only
     And it does not crash
+
+  Scenario: OutdatedPluginIsNamedWithItsFix
+    Given a Core whose Sidebar Menus plugin program exits with an error when run with "--revision"
+    When I run "trailboss doctor"
+    Then it prints "Sidebar Menus plugin is outdated" followed by a "fix:" line naming the plugin's install path and "scripts/build-plugins"
+    And it exits 1

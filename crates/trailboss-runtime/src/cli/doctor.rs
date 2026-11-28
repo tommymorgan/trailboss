@@ -81,7 +81,14 @@ fn check_plugins() -> std::io::Result<bool> {
         println!("plugins: ok");
     }
     for plugin in &outdated {
+        let root = std::path::Path::new(&plugin.plugin_root);
+        let out = root.parent().unwrap_or(root);
         println!("{} plugin is outdated", plugin.name);
+        println!(
+            "fix: rebuild {} with scripts/build-plugins --out {}",
+            root.display(),
+            out.display()
+        );
     }
     Ok(!outdated.is_empty())
 }
