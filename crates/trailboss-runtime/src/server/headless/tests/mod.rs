@@ -7989,6 +7989,28 @@ fn wait_reason_is_reported_on_the_pane() {
     }
 }
 
+/// features/agent-tree.feature::WaitReasonFollowsALiveChange
+#[test]
+fn wait_reason_follows_a_live_change() {
+    let (writer, _control_rx, _render_rx) = test_client_writer();
+    let (mut server, pane_id) = completion_guard_server(writer);
+    let public_pane_id = server.app.public_pane_id(0, pane_id).unwrap();
+    let (_, waiting_for) =
+        report_waiting_and_get_pane(&mut server, &public_pane_id, 1, "awaiting background work");
+    assert_eq!(waiting_for, "background");
+    let before = pane_updated_events(&server.app.event_hub);
+
+    let (agent_status, waiting_for) =
+        report_waiting_and_get_pane(&mut server, &public_pane_id, 2, "question");
+
+    assert!(
+        pane_updated_events(&server.app.event_hub) > before,
+        "subscribers were not told the background wait became a question"
+    );
+    assert_eq!(agent_status, "waiting");
+    assert_eq!(waiting_for, "question");
+}
+
 #[test]
 fn a_waiting_agent_reporting_a_question_is_marked_as_waiting_for_a_question() {
     let (writer, _control_rx, _render_rx) = test_client_writer();

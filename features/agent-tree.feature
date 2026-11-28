@@ -37,3 +37,10 @@ Feature: Agent-tree declarations
       | awaiting background work | "background" |
       | question                 | "question"   |
       | approval                 | absent       |
+
+  Scenario: WaitReasonFollowsALiveChange
+    Given a Pi pane whose waiting_for is "background"
+    When its reporter reports state "waiting" with message "question"
+    Then a pane.updated event is emitted
+    And the pane's agent_status is still "waiting"
+    And the pane's waiting_for is "question"

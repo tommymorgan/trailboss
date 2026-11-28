@@ -253,11 +253,11 @@ Scenario Outline: WaitReasonIsReportedOnThePane
     | question                 | "question"   |
     | approval                 | absent       |
 
-<!-- TODO -->
+<!-- DONE -->
 # Living: features/agent-tree.feature::WaitReasonFollowsALiveChange
 # Action: creates
-# Status: TODO
-# Living updated: NO
+# Status: DONE
+# Living updated: YES
 Scenario: WaitReasonFollowsALiveChange
   Given a Pi pane whose waiting_for is "background"
   When its reporter reports state "waiting" with message "question"
