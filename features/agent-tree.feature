@@ -70,3 +70,10 @@ Feature: Agent-tree declarations
     Given a tab "probe" showing a blue "●" for a background wait
     When its reporter reports state "waiting" with message "question"
     Then the "probe" row starts with "●" in violet
+
+  Scenario: NeedsYouWinsOverBackgroundInOneTab
+    Given a tab "split" with two panes
+    And one pane is waiting with message "awaiting background work"
+    And the other pane is waiting with message "question"
+    When the sidebar is rendered
+    Then the "split" row starts with "●" in violet

@@ -313,11 +313,11 @@ Scenario: DotFollowsBackgroundTurningIntoAQuestion
   When its reporter reports state "waiting" with message "question"
   Then the "probe" row starts with "●" in violet
 
-<!-- TODO -->
+<!-- DONE -->
 # Living: features/agent-tree.feature::NeedsYouWinsOverBackgroundInOneTab
 # Action: creates
-# Status: TODO
-# Living updated: NO
+# Status: DONE
+# Living updated: YES
 Scenario: NeedsYouWinsOverBackgroundInOneTab
   Given a tab "split" with two panes
   And one pane is waiting with message "awaiting background work"

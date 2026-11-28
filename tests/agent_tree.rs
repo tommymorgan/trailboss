@@ -157,10 +157,10 @@ fn living_agent_tree_feature() {
     let plan = include_str!("../plans/2026-10-10-trailboss.md");
     let scenario = "Scenario: Port the agent tree as the first widget-tree consumer";
     // Plain scenarios from plans/2026-10-10-trailboss.md (2) and
-    // plans/2026-11-28-sidebar-status-dots.md (3).
+    // plans/2026-11-28-sidebar-status-dots.md (4).
     assert_eq!(
         feature.matches("Scenario:").count(),
-        5,
+        6,
         "unimplemented living scenarios"
     );
     let from_feature: Vec<_> = feature
@@ -3116,4 +3116,34 @@ fn a_background_dot_turns_violet_when_the_agent_asks_a_question() {
         sidebar.dot("probe")
     );
     assert_living_dots("DotFollowsBackgroundTurningIntoAQuestion");
+}
+
+/// features/agent-tree.feature::NeedsYouWinsOverBackgroundInOneTab
+#[test]
+fn a_tab_with_a_background_pane_and_a_question_pane_is_violet() {
+    let tree = CompiledTree::start();
+    let tab = tree.tab("split", "working", None);
+    let first = tab["root_pane"]["pane_id"].clone();
+    let second = tree.core.request(
+        "pane.split",
+        json!({"target_pane_id":first,"direction":"right","ratio":0.5,"cwd":tree.core.home,"focus":false}),
+    )["pane"]["pane_id"]
+        .clone();
+    tree.report(&second, "working", None);
+    tree.report(&first, "waiting", Some("awaiting background work"));
+    tree.report(&second, "waiting", Some("question"));
+    let sidebar = tree.native_sidebar(|sidebar| sidebar.dot("split") == Some(('●', Some(VIOLET))));
+    let panes = tree.core.request("session.snapshot", json!({}))["snapshot"]["panes"].clone();
+    let reasons: Vec<_> = panes
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|pane| pane["tab_id"] == tab["tab"]["tab_id"])
+        .map(|pane| pane["waiting_for"].clone())
+        .collect();
+    eprintln!(
+        "DOT split: panes {reasons:?} -> {:?} renderer=native client",
+        sidebar.dot("split")
+    );
+    assert_living_dots("NeedsYouWinsOverBackgroundInOneTab");
 }
