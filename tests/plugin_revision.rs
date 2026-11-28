@@ -4,7 +4,7 @@ mod support;
 use serde_json::json;
 use std::{
     path::{Path, PathBuf},
-    process::Command,
+    process::{Command, Stdio},
     time::{Duration, Instant},
 };
 use support::{Core, HOMES};
@@ -131,6 +131,11 @@ impl Session {
     fn start_with(answer: impl Fn(&str) -> Answer, enabled: impl Fn(&str) -> bool) -> Self {
         let core = Core::new();
         let plugins = install(&core.home, answer);
+        Self::link(core, &plugins, enabled)
+    }
+    /// Links the shipped plugins in `plugins` into `core` after creating the
+    /// "work" space with its "build" tab.
+    fn link(core: Core, plugins: &Path, enabled: impl Fn(&str) -> bool) -> Self {
         let work = core.request(
             "workspace.create",
             json!({"label":"work", "cwd":core.home, "focus":true}),
@@ -156,6 +161,13 @@ impl Session {
 
     /// A freshly attached client's view of the application, once the sidebar
     /// shows the "work" header and the "build" row and `ready` holds.
+    /// The sidebar once every shipped plugin's revision probe has had time to answer.
+    fn settled_frame(&self) -> Frame {
+        self.frame(|_| true);
+        std::thread::sleep(Duration::from_secs(4));
+        self.frame(|_| true)
+    }
+
     fn frame(&self, ready: impl Fn(&Frame) -> bool) -> Frame {
         let deadline = Instant::now() + Duration::from_secs(15);
         let mut client = self.core.attach();
@@ -465,4 +477,60 @@ fn several_outdated_plugins_are_each_named() {
         .count();
     assert_eq!(notices, 1, "Core declared the notice {notices} times");
     assert_living("SeveralOutdatedPluginsAreEachNamed");
+}
+
+/// Runs scripts/build-plugins into `root/plugins` and returns that directory.
+fn build_plugins(root: &Path) -> PathBuf {
+    let out = root.join("plugins");
+    let status = Command::new(format!("{REPOSITORY}/scripts/build-plugins"))
+        .arg("--out")
+        .arg(&out)
+        .stdout(Stdio::null())
+        .status()
+        .unwrap();
+    assert!(status.success(), "scripts/build-plugins failed: {status}");
+    out
+}
+
+fn without_core_notice(client: &Client) -> trailboss::sidebar::Declarations {
+    client
+        .declarations
+        .clone()
+        .unwrap()
+        .into_iter()
+        .filter(|(owner, declaration)| owner != "trailboss.core" || declaration.zones.is_empty())
+        .collect()
+}
+
+#[test]
+fn current_shipped_plugins_show_no_warning() {
+    let core = Core::new();
+    let plugins = build_plugins(&core.home);
+    let session = Session::link(core, &plugins, |_| true);
+    let frame = session.settled_frame();
+    assert_eq!(frame.notice_lines(), 0, "{:#?}", frame.rows);
+    assert_ne!(frame.last_sidebar_line(), OUTDATED_NOTICE);
+    let client = session.client(|client| client.declarations.is_some());
+    let footer = client
+        .declarations
+        .as_ref()
+        .unwrap()
+        .iter()
+        .find(|(owner, _)| owner == "tommymorgan.agent-tree")
+        .and_then(|(_, declaration)| {
+            declaration.zones.iter().find(|placement| {
+                placement.zone == trailboss_runtime::protocol::widgets::Zone::Footer
+            })
+        })
+        .expect("the agent tree's footer controls are missing");
+    assert!(
+        format!("{:?}", footer.tree).contains("sidebar.session-menu"),
+        "the footer lost its session menu: {footer:?}"
+    );
+    let mut declarations = without_core_notice(&client);
+    declarations.sort_by(|a, b| a.0.cmp(&b.0));
+    let mut published = client.declarations.clone().unwrap();
+    published.sort_by(|a, b| a.0.cmp(&b.0));
+    assert_eq!(published, declarations, "Core added sidebar content");
+    assert_living("CurrentShippedPluginsShowNoWarning");
 }

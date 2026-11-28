@@ -1,0 +1,56 @@
+#!/usr/bin/env bash
+# Assemble the four shipped plugins for an install: compiled programs plus
+# manifests that launch them. The result runs without Bun on PATH.
+#
+# usage: scripts/build-plugins --out DIR
+set -euo pipefail
+
+usage() {
+  echo "usage: scripts/build-plugins --out DIR" >&2
+  exit 2
+}
+
+out=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --out)
+      [ $# -ge 2 ] || usage
+      out="$2"
+      shift 2
+      ;;
+    *) usage ;;
+  esac
+done
+[ -n "$out" ] || usage
+
+root="$(cd "$(dirname "$0")/.." && pwd)"
+mkdir -p "$out"
+out="$(cd "$out" && pwd)"
+
+for plugin in agent-tree sidebar-menus; do
+  (cd "$root/plugins/$plugin" && bun install --frozen-lockfile)
+done
+
+mkdir -p "$out/agent-tree" "$out/stock-ui" "$out/sidebar-menus" "$out/command-palette"
+bun build --compile --outfile "$out/agent-tree/agent-tree" "$root/plugins/agent-tree/agent_tree.ts"
+bun build --compile --outfile "$out/agent-tree/stock-ui" "$root/plugins/agent-tree/stock.ts"
+bun build --compile --outfile "$out/sidebar-menus/sidebar-menus" "$root/plugins/sidebar-menus/menus.ts"
+
+cargo build --release --locked --manifest-path "$root/Cargo.toml" --bin trailboss-command-palette
+install -m 755 "${CARGO_TARGET_DIR:-$root/target}/release/trailboss-command-palette" \
+  "$out/command-palette/command-palette"
+
+# Point each source manifest at its compiled program.
+manifest() {
+  local plugin="$1" from="$2" to="$3"
+  local target="$out/$plugin/trailboss-plugin.toml"
+  sed "s|$from|$to|g" "$root/plugins/$plugin/trailboss-plugin.toml" > "$target"
+  if grep -q '"bun"\|target/debug' "$target"; then
+    echo "build-plugins: $plugin manifest still launches a source program" >&2
+    exit 1
+  fi
+}
+manifest agent-tree '"bun", "agent_tree.ts"' '"./agent-tree"'
+manifest stock-ui '"bun", "../agent-tree/stock.ts"' '"../agent-tree/stock-ui"'
+manifest sidebar-menus '"bun", "menus.ts"' '"./sidebar-menus"'
+manifest command-palette '"../../target/debug/trailboss-command-palette"' '"./command-palette"'

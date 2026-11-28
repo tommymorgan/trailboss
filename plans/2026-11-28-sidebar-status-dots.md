@@ -78,11 +78,11 @@ Scenario: SeveralOutdatedPluginsAreEachNamed
   Then the sidebar shows exactly one line reading "run trailboss doctor"
   And "trailboss doctor" prints "Agent Tree plugin is outdated" and "Sidebar Menus plugin is outdated"
 
-<!-- TODO -->
+<!-- DONE -->
 # Living: features/declarations.feature::CurrentShippedPluginsShowNoWarning
 # Action: creates
-# Status: TODO
-# Living updated: NO
+# Status: DONE
+# Living updated: YES
 Scenario: CurrentShippedPluginsShowNoWarning
   Given an install assembled by "scripts/build-plugins" from the same source as the Core
   When the sidebar is rendered

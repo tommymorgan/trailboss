@@ -64,3 +64,9 @@ Feature: Public declarations determine application composition
     When the sidebar is rendered
     Then the sidebar shows exactly one line reading "run trailboss doctor"
     And "trailboss doctor" prints "Agent Tree plugin is outdated" and "Sidebar Menus plugin is outdated"
+
+  Scenario: CurrentShippedPluginsShowNoWarning
+    Given an install assembled by "scripts/build-plugins" from the same source as the Core
+    When the sidebar is rendered
+    Then no sidebar line reads "run trailboss doctor"
+    And the footer's existing controls are unchanged
