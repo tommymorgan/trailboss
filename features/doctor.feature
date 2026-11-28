@@ -21,3 +21,9 @@ Feature: trailboss doctor reports everything that is out of date
     Then it prints "server and this program are different builds" without saying which is newer
     And it prints a "fix:" line naming "trailboss server live-handoff"
     And it exits 1
+
+  Scenario: ServerWithoutBuildIdentityFallsBackToVersion
+    Given a running retained baseline server, which reports a version and no build identity
+    When I run "trailboss doctor"
+    Then it prints that the server's build could not be identified and compares version strings only
+    And it does not crash

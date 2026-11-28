@@ -197,3 +197,34 @@ fn different_server_build_is_reported_with_its_fix() {
     );
     assert_living("DifferentServerBuildIsReportedWithItsFix");
 }
+
+#[test]
+#[ignore = "requires TRAILBOSS_TEST_RETAINED_BASELINE, a retained older Trailboss executable"]
+fn server_without_build_identity_falls_back_to_version() {
+    let retained =
+        PathBuf::from(std::env::var_os("TRAILBOSS_TEST_RETAINED_BASELINE").expect(
+            "set TRAILBOSS_TEST_RETAINED_BASELINE to a retained older Trailboss executable",
+        ));
+    let (home, name) = owned_home("no-identity");
+    let bin = home.join("retained");
+    std::fs::create_dir_all(&bin).unwrap();
+    let server = bin.join("trailboss");
+    std::fs::copy(&retained, &server).unwrap();
+    let core = Core::launch_with_executable(home, name, server, true);
+    let (code, stdout) = doctor(&core.home, &core.name);
+    let lines: Vec<&str> = stdout.lines().collect();
+    assert_eq!(
+        lines.first().copied(),
+        Some("server build could not be identified; compared version strings only"),
+        "doctor printed {stdout:?}"
+    );
+    assert!(
+        matches!(
+            lines.get(1).copied(),
+            Some("client and server: ok" | "server and this program are different versions")
+        ),
+        "doctor printed {stdout:?}"
+    );
+    assert!(matches!(code, 0 | 1), "doctor exited {code}: {stdout:?}");
+    assert_living("ServerWithoutBuildIdentityFallsBackToVersion");
+}

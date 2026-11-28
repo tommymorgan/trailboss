@@ -190,11 +190,11 @@ Scenario: DifferentServerBuildIsReportedWithItsFix
   And it prints a "fix:" line naming "trailboss server live-handoff"
   And it exits 1
 
-<!-- TODO -->
+<!-- DONE -->
 # Living: features/doctor.feature::ServerWithoutBuildIdentityFallsBackToVersion
 # Action: creates
-# Status: TODO
-# Living updated: NO
+# Status: DONE
+# Living updated: YES
 Scenario: ServerWithoutBuildIdentityFallsBackToVersion
   Given a running retained baseline server, which reports a version and no build identity
   When I run "trailboss doctor"

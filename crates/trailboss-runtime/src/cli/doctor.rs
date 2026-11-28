@@ -32,10 +32,13 @@ fn check_server() -> std::io::Result<bool> {
         println!("fix: trailboss server live-handoff");
         return Ok(true);
     }
+    println!("server build could not be identified; compared version strings only");
     if status.version.as_deref() == Some(crate::build_info::version().as_str()) {
         println!("client and server: ok");
         return Ok(false);
     }
+    println!("server and this program are different versions");
+    println!("fix: trailboss server live-handoff");
     Ok(true)
 }
 
