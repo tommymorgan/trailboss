@@ -53,3 +53,8 @@ Feature: Public declarations determine application composition
       | Stock UI        | exits with an error                      |
       | Sidebar Menus   | exits with an error                      |
       | Command Palette | exits with an error                      |
+
+  Scenario: OutdatedCommandPaletteStillOpens
+    Given a Core whose Command Palette plugin program exits with an error when run with "--revision"
+    When I open the command palette
+    Then it lists commands

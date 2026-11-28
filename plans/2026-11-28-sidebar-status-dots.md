@@ -57,11 +57,11 @@ Scenario Outline: OutdatedShippedPluginStillWorksAndIsFlagged
     | Sidebar Menus   | exits with an error                      |
     | Command Palette | exits with an error                      |
 
-<!-- TODO -->
+<!-- DONE -->
 # Living: features/declarations.feature::OutdatedCommandPaletteStillOpens
 # Action: creates
-# Status: TODO
-# Living updated: NO
+# Status: DONE
+# Living updated: YES
 Scenario: OutdatedCommandPaletteStillOpens
   Given a Core whose Command Palette plugin program exits with an error when run with "--revision"
   When I open the command palette

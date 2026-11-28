@@ -178,6 +178,25 @@ impl Session {
         }
     }
 
+    /// A client that has received the declarations `ready` accepts.
+    fn client(&self, ready: impl Fn(&Client) -> bool) -> Client {
+        let deadline = Instant::now() + Duration::from_secs(15);
+        let mut client = self.core.attach();
+        while !ready(&client) {
+            if let Err(error) = client.receive() {
+                assert!(
+                    error.to_string().contains("temporarily unavailable"),
+                    "{error}"
+                );
+            }
+            assert!(
+                Instant::now() < deadline,
+                "client did not receive the expected declarations"
+            );
+        }
+        client
+    }
+
     fn cli(&self, args: &[&str]) -> (i32, String) {
         let mut command = Command::new(support::executable());
         command.args(["--session", &self.core.name]).args(args);
@@ -213,6 +232,10 @@ struct Frame {
 
 impl Frame {
     fn render(client: &Client, workspace_id: &str, tab_id: &str) -> Self {
+        Self::render_with(client, workspace_id, tab_id, false)
+    }
+    /// Renders the view, optionally with the command palette opened first.
+    fn render_with(client: &Client, workspace_id: &str, tab_id: &str, palette: bool) -> Self {
         let mut screen = ghostty_vt::Terminal::new(WIDTH, HEIGHT, 0).unwrap();
         if let Some(declarations) = client.declarations.as_ref() {
             let mut native = NativeCore::default();
@@ -221,8 +244,15 @@ impl Frame {
                 Some(tab_id.to_owned()),
                 client.primary.is_some(),
             );
+            let mut renderer = terminal::FrameRenderer::default();
+            if palette {
+                assert!(
+                    renderer.controls.open_palette(&native, declarations, None),
+                    "the command palette did not open"
+                );
+            }
             let mut bytes = Vec::new();
-            terminal::FrameRenderer::default()
+            renderer
                 .draw_frame(
                     &mut bytes,
                     client.primary.as_ref(),
@@ -363,7 +393,6 @@ fn assert_flagged(session: &Session, outdated: &[&str]) {
 
 #[test]
 fn outdated_shipped_plugin_still_works_and_is_flagged() {
-    assert_living("OutdatedShippedPluginStillWorksAndIsFlagged");
     for (outdated, answer) in [
         ("Agent Tree", Answer::Error),
         ("Agent Tree", Answer::Lower),
@@ -380,4 +409,37 @@ fn outdated_shipped_plugin_still_works_and_is_flagged() {
         });
         assert_flagged(&session, &[outdated]);
     }
+    assert_living("OutdatedShippedPluginStillWorksAndIsFlagged");
+}
+
+#[test]
+fn outdated_command_palette_still_opens() {
+    let session = Session::start(|name| {
+        if name == "Command Palette" {
+            Answer::Error
+        } else {
+            Answer::Current
+        }
+    });
+    session.frame(|frame| frame.last_sidebar_line() == OUTDATED_NOTICE);
+    let client = session.client(|client| {
+        client.declarations.as_ref().is_some_and(|declarations| {
+            declarations.iter().any(|(owner, declaration)| {
+                owner == "tommymorgan.command-palette"
+                    && declaration
+                        .fragments
+                        .iter()
+                        .any(|fragment| fragment.name == "command-palette")
+            })
+        })
+    });
+    let frame = Frame::render_with(&client, &session.workspace_id, &session.tab_id, true);
+    for command in ["New space", "New tab"] {
+        assert!(
+            frame.rows.iter().any(|row| row.contains(command)),
+            "the palette did not list {command}: {:#?}",
+            frame.rows
+        );
+    }
+    assert_living("OutdatedCommandPaletteStillOpens");
 }
