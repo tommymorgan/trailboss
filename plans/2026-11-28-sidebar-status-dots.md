@@ -407,8 +407,9 @@ Scenario: PiPromptWhileIdleReturnsToIdle
   Then Trailboss receives state "idle"
 
 <!-- DONE -->
-# Living: features/pi-agent-status.feature::PiBlockedOutranksBackgroundWait
+# Living: features/pi-agent-status.feature::PiBlockedEventReportsWaiting
 # Action: replaces
+# Replaces: PiBlockedOutranksBackgroundWait
 # Status: DONE
 # Living updated: YES
 Scenario: PiBlockedEventReportsWaiting
