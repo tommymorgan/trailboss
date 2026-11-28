@@ -10,6 +10,7 @@ use std::{
 use support::{Core, HOMES};
 use trailboss::{core::Core as NativeCore, terminal, Client};
 use trailboss_runtime::plugin_revision::{expected_revision, OUTDATED_NOTICE};
+use trailboss_runtime::protocol::widgets::Node;
 
 const REPOSITORY: &str = env!("CARGO_MANIFEST_DIR");
 
@@ -442,4 +443,26 @@ fn outdated_command_palette_still_opens() {
         );
     }
     assert_living("OutdatedCommandPaletteStillOpens");
+}
+
+#[test]
+fn several_outdated_plugins_are_each_named() {
+    let session = Session::start(|name| {
+        if matches!(name, "Agent Tree" | "Sidebar Menus") {
+            Answer::Error
+        } else {
+            Answer::Current
+        }
+    });
+    assert_flagged(&session, &["Agent Tree", "Sidebar Menus"]);
+    let client = session.client(|client| client.declarations.is_some());
+    let notices = trailboss::sidebar::rows(client.declarations.as_ref().unwrap())
+        .filter(|(_, row)| {
+            matches!(row, Node::Row { children, .. } if children.iter().any(|child| {
+                matches!(child, Node::Label { text, .. } if text == OUTDATED_NOTICE)
+            }))
+        })
+        .count();
+    assert_eq!(notices, 1, "Core declared the notice {notices} times");
+    assert_living("SeveralOutdatedPluginsAreEachNamed");
 }

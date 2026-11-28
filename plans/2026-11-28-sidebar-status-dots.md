@@ -67,11 +67,11 @@ Scenario: OutdatedCommandPaletteStillOpens
   When I open the command palette
   Then it lists commands
 
-<!-- TODO -->
+<!-- DONE -->
 # Living: features/declarations.feature::SeveralOutdatedPluginsAreEachNamed
 # Action: creates
-# Status: TODO
-# Living updated: NO
+# Status: DONE
+# Living updated: YES
 Scenario: SeveralOutdatedPluginsAreEachNamed
   Given a Core whose Agent Tree and Sidebar Menus plugin programs exit with an error when run with "--revision"
   When the sidebar is rendered

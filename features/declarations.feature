@@ -58,3 +58,9 @@ Feature: Public declarations determine application composition
     Given a Core whose Command Palette plugin program exits with an error when run with "--revision"
     When I open the command palette
     Then it lists commands
+
+  Scenario: SeveralOutdatedPluginsAreEachNamed
+    Given a Core whose Agent Tree and Sidebar Menus plugin programs exit with an error when run with "--revision"
+    When the sidebar is rendered
+    Then the sidebar shows exactly one line reading "run trailboss doctor"
+    And "trailboss doctor" prints "Agent Tree plugin is outdated" and "Sidebar Menus plugin is outdated"
