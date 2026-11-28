@@ -157,10 +157,10 @@ fn living_agent_tree_feature() {
     let plan = include_str!("../plans/2026-10-10-trailboss.md");
     let scenario = "Scenario: Port the agent tree as the first widget-tree consumer";
     // Plain scenarios from plans/2026-10-10-trailboss.md (2) and
-    // plans/2026-11-28-sidebar-status-dots.md (1).
+    // plans/2026-11-28-sidebar-status-dots.md (2).
     assert_eq!(
         feature.matches("Scenario:").count(),
-        3,
+        4,
         "unimplemented living scenarios"
     );
     let from_feature: Vec<_> = feature
@@ -2832,7 +2832,27 @@ struct CompiledTree {
 }
 impl CompiledTree {
     fn start() -> Self {
-        let core = Core::new();
+        Self::start_with(Core::new())
+    }
+    /// A Core whose new panes run an instrumented interactive Bash.
+    fn start_with_bash() -> Self {
+        let name = format!(
+            "at-bash-{:x}",
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        );
+        let home = std::env::temp_dir().join(&name);
+        std::fs::create_dir_all(&home).unwrap();
+        std::fs::write(
+            home.join("config.toml"),
+            "[terminal]\ndefault_shell = \"/bin/bash\"\nshell_mode = \"non_login\"\n",
+        )
+        .unwrap();
+        Self::start_with(Core::launch(home, name))
+    }
+    fn start_with(core: Core) -> Self {
         let plugins = built_plugins::build_plugins(&core.home);
         let work = core.request(
             "workspace.create",
@@ -3053,4 +3073,30 @@ fn each_state_has_its_own_dot_in_the_native_client() {
         );
     }
     assert_living_dots("EachStateHasItsOwnDot");
+}
+
+/// features/agent-tree.feature::CommandInputWaitIsViolet
+#[test]
+fn a_command_waiting_for_typed_input_is_a_violet_dot() {
+    let tree = CompiledTree::start_with_bash();
+    let tab = tree.core.request(
+        "tab.create",
+        json!({"workspace_id":tree.workspace_id,"label":"prompt","cwd":tree.core.home,"focus":false}),
+    );
+    let pane_id = tab["root_pane"]["pane_id"].clone();
+    tree.core.request(
+        "pane.send_text",
+        json!({"pane_id":pane_id,"text":"read -r answer\n"}),
+    );
+    let sidebar = tree.native_sidebar(|sidebar| sidebar.dot("prompt") == Some(('●', Some(VIOLET))));
+    let pane = tree.core.request("pane.get", json!({"pane_id":pane_id}))["pane"].clone();
+    assert!(
+        pane["agent"].is_null(),
+        "an input wait is not an agent: {pane}"
+    );
+    eprintln!(
+        "DOT prompt: bash read -r answer -> {:?} renderer=native client",
+        sidebar.dot("prompt")
+    );
+    assert_living_dots("CommandInputWaitIsViolet");
 }

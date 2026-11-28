@@ -60,3 +60,8 @@ Feature: Agent-tree declarations
       | done and not yet focused                        | ●     | green                                  |
       | blocked                                         | ●     | red                                    |
       | idle                                            | ○     | the idle color, unchanged by this plan |
+
+  Scenario: CommandInputWaitIsViolet
+    Given an instrumented Bash tab "prompt" on Linux running "read -r answer"
+    When the sidebar is rendered
+    Then the "prompt" row starts with "●" in violet

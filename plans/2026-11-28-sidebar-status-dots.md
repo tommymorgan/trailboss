@@ -293,11 +293,11 @@ Scenario Outline: EachStateHasItsOwnDot
     | blocked                                         | ●     | red                                    |
     | idle                                            | ○     | the idle color, unchanged by this plan |
 
-<!-- TODO -->
+<!-- DONE -->
 # Living: features/agent-tree.feature::CommandInputWaitIsViolet
 # Action: creates
-# Status: TODO
-# Living updated: NO
+# Status: DONE
+# Living updated: YES
 Scenario: CommandInputWaitIsViolet
   Given an instrumented Bash tab "prompt" on Linux running "read -r answer"
   When the sidebar is rendered
