@@ -727,7 +727,7 @@ test("Pi ignores RPC sessions even when UI APIs are available", async () => {
   expect(requests).toEqual([]);
 });
 
-test("Pi settlement preserves explicit blocked-state precedence", async () => {
+test("Pi settlement preserves the blocked event's waiting precedence", async () => {
   const requests = await startRecordingServer("pi-settled-blocked");
   const { eventHandlers, handlers, pi } = createExtensionHarness();
   const { default: install } = await importFresh("./pi/trailboss-agent-state.ts");
@@ -746,11 +746,11 @@ test("Pi settlement preserves explicit blocked-state precedence", async () => {
   idle = true;
   handlers.get("agent_settled")?.({}, context);
   await Bun.sleep(25);
-  expect(requestStates(requests)).toEqual(["idle", "working", "blocked"]);
+  expect(requestStates(requests)).toEqual(["idle", "working", "waiting"]);
 
   eventHandlers.get("herdr:blocked")?.({ active: false }, context);
   await waitFor(() => requestStates(requests).length === 4);
-  expect(requestStates(requests)).toEqual(["idle", "working", "blocked", "idle"]);
+  expect(requestStates(requests)).toEqual(["idle", "working", "waiting", "idle"]);
 });
 
 test("Pi reports waiting while background runs are active and idle once they finish", async () => {
@@ -801,7 +801,7 @@ test("Pi parent turn outranks background waiting", async () => {
   ]);
 });
 
-test("Pi blocked state outranks background waiting", async () => {
+test("Pi blocked event reports waiting over background waiting", async () => {
   const requests = await startRecordingServer("pi-background-blocked");
   const { eventHandlers, handlers, pi } = createExtensionHarness();
   const { default: install } = await importFresh("./pi/trailboss-agent-state.ts");
@@ -813,13 +813,13 @@ test("Pi blocked state outranks background waiting", async () => {
   await waitFor(() => requestStates(requests).at(-1) === "waiting");
 
   eventHandlers.get("herdr:blocked")?.({ active: true, label: "approval" }, context);
-  await waitFor(() => requestStates(requests).at(-1) === "blocked");
+  await waitFor(() => requestStateMessages(requests).at(-1)?.[1] === "approval");
 
   eventHandlers.get("herdr:blocked")?.({ active: false }, context);
-  await waitFor(() => requestStates(requests).at(-1) === "waiting");
+  await waitFor(() => requestStateMessages(requests).at(-1)?.[1] === "awaiting background work");
   expect(requestStateMessages(requests).slice(-3)).toEqual([
     ["waiting", "awaiting background work"],
-    ["blocked", "approval"],
+    ["waiting", "approval"],
     ["waiting", "awaiting background work"],
   ]);
 });

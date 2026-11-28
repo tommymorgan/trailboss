@@ -475,7 +475,7 @@ export default function (pi) {
 
   function desiredState() {
     if (blockedCount > 0) {
-      return { state: "blocked" as const, message: blockedMessage };
+      return { state: "waiting" as const, message: blockedMessage };
     }
     if (promptCount > 0) {
       return { state: "waiting" as const, message: "prompt" };

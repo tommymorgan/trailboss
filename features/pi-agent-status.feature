@@ -15,10 +15,10 @@ Feature: Pi agent status reporting
     When the parent turn settles while the background runs remain
     Then Trailboss receives state "waiting" with message "awaiting background work"
 
-  Scenario: PiBlockedOutranksBackgroundWait
+  Scenario: PiBlockedEventReportsWaiting
     Given a Pi TUI root session is waiting on background runs
     When herdr:blocked is raised with label "approval"
-    Then Trailboss receives state "blocked" with message "approval"
+    Then Trailboss receives state "waiting" with message "approval"
     When herdr:blocked is cleared while the background runs remain
     Then Trailboss receives state "waiting" with message "awaiting background work"
 

@@ -406,11 +406,11 @@ Scenario: PiPromptWhileIdleReturnsToIdle
   When Pi emits ui_prompt_end
   Then Trailboss receives state "idle"
 
-<!-- TODO -->
+<!-- DONE -->
 # Living: features/pi-agent-status.feature::PiBlockedOutranksBackgroundWait
 # Action: replaces
-# Status: TODO
-# Living updated: NO
+# Status: DONE
+# Living updated: YES
 Scenario: PiBlockedEventReportsWaiting
   Given a Pi TUI root session is waiting on background runs
   When herdr:blocked is raised with label "approval"
