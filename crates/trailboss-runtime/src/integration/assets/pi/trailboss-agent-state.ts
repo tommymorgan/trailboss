@@ -526,14 +526,26 @@ export default function (pi) {
     publishState();
   });
 
-  pi.on("ui_prompt_start", () => {
+  // Custom screens include views Tommy opens himself, so only dialogs count.
+  const waitingPromptKinds = new Set<unknown>(["select", "confirm", "input", "editor"]);
+  const openPromptKinds: unknown[] = [];
+
+  pi.on("ui_prompt_start", (event) => {
     if (!rootSession) return;
+    openPromptKinds.push(event?.kind);
+    if (!waitingPromptKinds.has(event?.kind)) return;
     promptCount += 1;
     publishState();
   });
 
-  pi.on("ui_prompt_end", () => {
+  // An end without a kind closes the most recent start, keeping its kind.
+  pi.on("ui_prompt_end", (event) => {
     if (!rootSession) return;
+    const index = event?.kind === undefined
+      ? openPromptKinds.length - 1
+      : openPromptKinds.lastIndexOf(event.kind);
+    const kind = index >= 0 ? openPromptKinds.splice(index, 1)[0] : event?.kind;
+    if (!waitingPromptKinds.has(kind)) return;
     promptCount = Math.max(0, promptCount - 1);
     publishState();
   });

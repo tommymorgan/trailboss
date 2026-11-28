@@ -850,6 +850,23 @@ for (const kind of ["confirm", "select", "input", "editor"]) {
   });
 }
 
+test("Pi ignores a custom screen prompt", async () => {
+  const requests = await startRecordingServer("pi-prompt-custom");
+  const { handlers, pi } = createExtensionHarness();
+  const { default: install } = await importFresh("./pi/trailboss-agent-state.ts");
+  install(pi);
+
+  const context = piContext(() => true);
+  await handlers.get("session_start")?.({ reason: "startup" }, context);
+  await waitFor(() => requestStates(requests).length === 1);
+
+  handlers.get("ui_prompt_start")?.({ kind: "custom" }, context);
+  await Bun.sleep(25);
+  handlers.get("ui_prompt_end")?.({ kind: "custom" }, context);
+  await Bun.sleep(25);
+  expect(requestStateMessages(requests)).toEqual([["idle", undefined]]);
+});
+
 test("Pi background label change sends no transient idle", async () => {
   const requests = await startRecordingServer("pi-background-label");
   const { eventHandlers, handlers, pi } = createExtensionHarness();

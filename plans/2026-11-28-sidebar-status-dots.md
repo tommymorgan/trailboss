@@ -372,11 +372,11 @@ Scenario Outline: PiPromptReportsWaitingUntilAnswered
     | input   |
     | editor  |
 
-<!-- TODO -->
+<!-- DONE -->
 # Living: features/pi-agent-status.feature::PiCustomScreenIsNotAPrompt
 # Action: creates
-# Status: TODO
-# Living updated: NO
+# Status: DONE
+# Living updated: YES
 Scenario: PiCustomScreenIsNotAPrompt
   Given a Pi TUI root session has reported idle
   When Pi emits ui_prompt_start with kind "custom"

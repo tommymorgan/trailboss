@@ -51,3 +51,8 @@ Feature: Pi agent status reporting
       | select  |
       | input   |
       | editor  |
+
+  Scenario: PiCustomScreenIsNotAPrompt
+    Given a Pi TUI root session has reported idle
+    When Pi emits ui_prompt_start with kind "custom"
+    Then Trailboss receives no new state
