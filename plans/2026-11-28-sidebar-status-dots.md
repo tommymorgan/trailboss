@@ -382,11 +382,11 @@ Scenario: PiCustomScreenIsNotAPrompt
   When Pi emits ui_prompt_start with kind "custom"
   Then Trailboss receives no new state
 
-<!-- TODO -->
+<!-- DONE -->
 # Living: features/pi-agent-status.feature::PiPromptOutranksBackgroundWait
 # Action: creates
-# Status: TODO
-# Living updated: NO
+# Status: DONE
+# Living updated: YES
 Scenario: PiPromptOutranksBackgroundWait
   Given a Pi TUI root session is waiting on background runs
   When Pi emits ui_prompt_start with kind "confirm"

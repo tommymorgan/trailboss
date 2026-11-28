@@ -867,6 +867,28 @@ test("Pi ignores a custom screen prompt", async () => {
   expect(requestStateMessages(requests)).toEqual([["idle", undefined]]);
 });
 
+test("Pi prompt outranks background waiting", async () => {
+  const requests = await startRecordingServer("pi-prompt-background");
+  const { eventHandlers, handlers, pi } = createExtensionHarness();
+  const { default: install } = await importFresh("./pi/trailboss-agent-state.ts");
+  install(pi);
+
+  const context = piContext(() => true);
+  await handlers.get("session_start")?.({ reason: "startup" }, context);
+  eventHandlers.get("herdr:busy")?.({ active: true, label: "⏳ 1 subagent (worker)" }, context);
+  await waitFor(() => requestStates(requests).at(-1) === "waiting");
+
+  handlers.get("ui_prompt_start")?.({ kind: "confirm" }, context);
+  await waitFor(() => requestStateMessages(requests).at(-1)?.[1] === "prompt");
+  handlers.get("ui_prompt_end")?.({}, context);
+  await waitFor(() => requestStateMessages(requests).at(-1)?.[1] === "awaiting background work");
+  expect(requestStateMessages(requests).slice(-3)).toEqual([
+    ["waiting", "awaiting background work"],
+    ["waiting", "prompt"],
+    ["waiting", "awaiting background work"],
+  ]);
+});
+
 test("Pi background label change sends no transient idle", async () => {
   const requests = await startRecordingServer("pi-background-label");
   const { eventHandlers, handlers, pi } = createExtensionHarness();

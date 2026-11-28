@@ -56,3 +56,10 @@ Feature: Pi agent status reporting
     Given a Pi TUI root session has reported idle
     When Pi emits ui_prompt_start with kind "custom"
     Then Trailboss receives no new state
+
+  Scenario: PiPromptOutranksBackgroundWait
+    Given a Pi TUI root session is waiting on background runs
+    When Pi emits ui_prompt_start with kind "confirm"
+    Then Trailboss receives state "waiting" with message "prompt"
+    When Pi emits ui_prompt_end while the background runs remain
+    Then Trailboss receives state "waiting" with message "awaiting background work"
