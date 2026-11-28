@@ -303,11 +303,11 @@ Scenario: CommandInputWaitIsViolet
   When the sidebar is rendered
   Then the "prompt" row starts with "●" in violet
 
-<!-- TODO -->
+<!-- DONE -->
 # Living: features/agent-tree.feature::DotFollowsBackgroundTurningIntoAQuestion
 # Action: creates
-# Status: TODO
-# Living updated: NO
+# Status: DONE
+# Living updated: YES
 Scenario: DotFollowsBackgroundTurningIntoAQuestion
   Given a tab "probe" showing a blue "●" for a background wait
   When its reporter reports state "waiting" with message "question"

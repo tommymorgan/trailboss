@@ -65,3 +65,8 @@ Feature: Agent-tree declarations
     Given an instrumented Bash tab "prompt" on Linux running "read -r answer"
     When the sidebar is rendered
     Then the "prompt" row starts with "●" in violet
+
+  Scenario: DotFollowsBackgroundTurningIntoAQuestion
+    Given a tab "probe" showing a blue "●" for a background wait
+    When its reporter reports state "waiting" with message "question"
+    Then the "probe" row starts with "●" in violet

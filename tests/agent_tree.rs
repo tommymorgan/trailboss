@@ -157,10 +157,10 @@ fn living_agent_tree_feature() {
     let plan = include_str!("../plans/2026-10-10-trailboss.md");
     let scenario = "Scenario: Port the agent tree as the first widget-tree consumer";
     // Plain scenarios from plans/2026-10-10-trailboss.md (2) and
-    // plans/2026-11-28-sidebar-status-dots.md (2).
+    // plans/2026-11-28-sidebar-status-dots.md (3).
     assert_eq!(
         feature.matches("Scenario:").count(),
-        4,
+        5,
         "unimplemented living scenarios"
     );
     let from_feature: Vec<_> = feature
@@ -3099,4 +3099,21 @@ fn a_command_waiting_for_typed_input_is_a_violet_dot() {
         sidebar.dot("prompt")
     );
     assert_living_dots("CommandInputWaitIsViolet");
+}
+
+/// features/agent-tree.feature::DotFollowsBackgroundTurningIntoAQuestion
+#[test]
+fn a_background_dot_turns_violet_when_the_agent_asks_a_question() {
+    let tree = CompiledTree::start();
+    let tab = tree.tab("probe", "working", None);
+    let pane_id = &tab["root_pane"]["pane_id"];
+    tree.report(pane_id, "waiting", Some("awaiting background work"));
+    tree.native_sidebar(|sidebar| sidebar.dot("probe") == Some(('●', Some(BLUE))));
+    tree.report(pane_id, "waiting", Some("question"));
+    let sidebar = tree.native_sidebar(|sidebar| sidebar.dot("probe") == Some(('●', Some(VIOLET))));
+    eprintln!(
+        "DOT probe: background then question -> {:?} renderer=native client",
+        sidebar.dot("probe")
+    );
+    assert_living_dots("DotFollowsBackgroundTurningIntoAQuestion");
 }
