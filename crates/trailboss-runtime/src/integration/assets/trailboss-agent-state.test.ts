@@ -910,6 +910,57 @@ test("Pi prompt while idle returns to idle", async () => {
   ]);
 });
 
+test("Pi settlement clears a prompt whose start arrived after its end", async () => {
+  const requests = await startRecordingServer("pi-prompt-late-start");
+  const { handlers, pi } = createExtensionHarness();
+  const { default: install } = await importFresh("./pi/trailboss-agent-state.ts");
+  install(pi);
+
+  let idle = true;
+  const context = piContext(() => idle);
+  await handlers.get("session_start")?.({ reason: "startup" }, context);
+  idle = false;
+  handlers.get("agent_start")?.({}, context);
+  await waitFor(() => requestStates(requests).at(-1) === "working");
+
+  handlers.get("ui_prompt_end")?.({ kind: "confirm" }, context);
+  handlers.get("ui_prompt_start")?.({ kind: "confirm" }, context);
+  await waitFor(() => requestStateMessages(requests).at(-1)?.[1] === "prompt");
+
+  idle = true;
+  handlers.get("agent_settled")?.({}, context);
+  await waitFor(() => requestStates(requests).at(-1) === "idle");
+  expect(requestStateMessages(requests).slice(-3)).toEqual([
+    ["working", undefined],
+    ["waiting", "prompt"],
+    ["idle", undefined],
+  ]);
+});
+
+test("Pi blocked event outranks an open prompt and the prompt returns after it clears", async () => {
+  const requests = await startRecordingServer("pi-prompt-blocked");
+  const { eventHandlers, handlers, pi } = createExtensionHarness();
+  const { default: install } = await importFresh("./pi/trailboss-agent-state.ts");
+  install(pi);
+
+  const context = piContext(() => true);
+  await handlers.get("session_start")?.({ reason: "startup" }, context);
+  await waitFor(() => requestStates(requests).length === 1);
+
+  handlers.get("ui_prompt_start")?.({ kind: "confirm" }, context);
+  await waitFor(() => requestStateMessages(requests).at(-1)?.[1] === "prompt");
+  eventHandlers.get("herdr:blocked")?.({ active: true, label: "approval" }, context);
+  await waitFor(() => requestStateMessages(requests).at(-1)?.[1] === "approval");
+  eventHandlers.get("herdr:blocked")?.({ active: false }, context);
+  await waitFor(() => requestStateMessages(requests).length === 4);
+  expect(requestStateMessages(requests)).toEqual([
+    ["idle", undefined],
+    ["waiting", "prompt"],
+    ["waiting", "approval"],
+    ["waiting", "prompt"],
+  ]);
+});
+
 test("Pi background label change sends no transient idle", async () => {
   const requests = await startRecordingServer("pi-background-label");
   const { eventHandlers, handlers, pi } = createExtensionHarness();

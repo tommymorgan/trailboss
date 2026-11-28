@@ -530,6 +530,14 @@ export default function (pi) {
   const waitingPromptKinds = new Set<unknown>(["select", "confirm", "input", "editor"]);
   const openPromptKinds: unknown[] = [];
 
+  // Pi emits a prompt's start and end without awaiting each other, so a slow handler
+  // elsewhere can deliver the end first and leave a prompt open; session start and
+  // turn settlement reset it.
+  function clearPrompts() {
+    promptCount = 0;
+    openPromptKinds.length = 0;
+  }
+
   pi.on("ui_prompt_start", (event) => {
     if (!rootSession) return;
     openPromptKinds.push(event?.kind);
@@ -582,6 +590,7 @@ export default function (pi) {
     await reportSession(event?.reason);
     // A reload can replace this extension mid-run without emitting another agent_start.
     agentActive = ctx?.isIdle?.() === false;
+    clearPrompts();
     publishState(true);
   });
 
@@ -608,6 +617,7 @@ export default function (pi) {
     observeConversation("agent_settled", event, ctx);
     agentActive = false;
     questionPending = event?.aborted !== true && endsWithQuestion(lastAssistantText(ctx));
+    clearPrompts();
     publishState();
   });
 
