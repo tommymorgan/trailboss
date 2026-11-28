@@ -112,3 +112,39 @@ fn healthy_install_reports_nothing_to_fix() {
     );
     assert_living("HealthyInstallReportsNothingToFix");
 }
+
+/// Installs the Pi reporter asset under `home`, marked one version behind.
+fn install_pi_reporter_one_version_behind(home: &Path) {
+    let asset = include_str!(
+        "../crates/trailboss-runtime/src/integration/assets/pi/trailboss-agent-state.ts"
+    );
+    let marker = "TRAILBOSS_INTEGRATION_VERSION=";
+    let line = asset.lines().find(|line| line.contains(marker)).unwrap();
+    let version: u32 = line.split(marker).nth(1).unwrap().trim().parse().unwrap();
+    let behind = asset.replace(
+        &format!("{marker}{version}"),
+        &format!("{marker}{}", version - 1),
+    );
+    let extensions = home.join(".pi/agent/extensions");
+    std::fs::create_dir_all(&extensions).unwrap();
+    std::fs::write(extensions.join("trailboss-agent-state.ts"), behind).unwrap();
+}
+
+#[test]
+fn outdated_reporter_is_named_with_its_fix() {
+    let core = Core::new();
+    install_pi_reporter_one_version_behind(&core.home);
+    let (code, stdout) = doctor(&core.home, &core.name);
+    assert_eq!(
+        (code, stdout.as_str()),
+        (
+            1,
+            "client and server: ok\n\
+             Pi reporter is outdated\n\
+             fix: trailboss integration install pi\n\
+             running Pi agents load the new reporter only after they restart\n\
+             plugins: ok\n"
+        )
+    );
+    assert_living("OutdatedReporterIsNamedWithItsFix");
+}

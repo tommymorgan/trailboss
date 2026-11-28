@@ -28,6 +28,31 @@ pub(crate) fn integration_target_label(
     }
 }
 
+/// The agent's product name, as users know it.
+pub(crate) fn integration_target_name(
+    target: crate::api::schema::IntegrationTarget,
+) -> &'static str {
+    match target {
+        crate::api::schema::IntegrationTarget::Pi => "Pi",
+        crate::api::schema::IntegrationTarget::Omp => "OMP",
+        crate::api::schema::IntegrationTarget::Claude => "Claude Code",
+        crate::api::schema::IntegrationTarget::Codex => "Codex",
+        crate::api::schema::IntegrationTarget::Copilot => "Copilot",
+        crate::api::schema::IntegrationTarget::Devin => "Devin",
+        crate::api::schema::IntegrationTarget::Droid => "Droid",
+        crate::api::schema::IntegrationTarget::Kimi => "Kimi",
+        crate::api::schema::IntegrationTarget::Opencode => "OpenCode",
+        crate::api::schema::IntegrationTarget::Kilo => "Kilo",
+        crate::api::schema::IntegrationTarget::Hermes => "Hermes",
+        crate::api::schema::IntegrationTarget::Qodercli => "Qoder CLI",
+        crate::api::schema::IntegrationTarget::Qwen => "Qwen",
+        crate::api::schema::IntegrationTarget::Cursor => "Cursor",
+        crate::api::schema::IntegrationTarget::Mastracode => "Mastra Code",
+        crate::api::schema::IntegrationTarget::AntigravityCli => "Antigravity CLI",
+        crate::api::schema::IntegrationTarget::Grok => "Grok",
+    }
+}
+
 pub(crate) fn integration_target_command(
     target: crate::api::schema::IntegrationTarget,
 ) -> &'static str {

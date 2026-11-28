@@ -166,11 +166,11 @@ Scenario: HealthyInstallReportsNothingToFix
   Then it prints one "ok" line each for "client and server", "agent reporters" and "plugins"
   And it exits 0
 
-<!-- TODO -->
+<!-- DONE -->
 # Living: features/doctor.feature::OutdatedReporterIsNamedWithItsFix
 # Action: creates
-# Status: TODO
-# Living updated: NO
+# Status: DONE
+# Living updated: YES
 Scenario: OutdatedReporterIsNamedWithItsFix
   Given the installed Pi reporter is one version behind
   When I run "trailboss doctor"

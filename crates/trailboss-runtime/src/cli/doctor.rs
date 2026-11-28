@@ -33,6 +33,15 @@ fn check_reporters() -> bool {
     if outdated.is_empty() {
         println!("agent reporters: ok");
     }
+    for reporter in &outdated {
+        let name = crate::integration::integration_target_name(reporter.target);
+        println!("{name} reporter is outdated");
+        println!(
+            "fix: trailboss integration install {}",
+            crate::integration::integration_target_label(reporter.target)
+        );
+        println!("running {name} agents load the new reporter only after they restart");
+    }
     !outdated.is_empty()
 }
 
