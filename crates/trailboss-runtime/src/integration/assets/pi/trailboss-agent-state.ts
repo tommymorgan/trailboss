@@ -2,7 +2,7 @@
 // managed by trailboss; reinstalling or updating the integration overwrites this file.
 // add custom hooks/plugins beside this file instead of editing it.
 // TRAILBOSS_INTEGRATION_ID=pi
-// TRAILBOSS_INTEGRATION_VERSION=13
+// TRAILBOSS_INTEGRATION_VERSION=14
 // @ts-nocheck
 
 // Matches the shared conversation module import, which the installer then drops.
@@ -189,6 +189,7 @@ export default function (pi) {
   let blockedCount = 0;
   let blockedMessage: string | undefined;
   let busyCount = 0;
+  let promptCount = 0;
   // The agent's settled turn ended by asking the user; cleared by their next input.
   let questionPending = false;
   let lastState: AgentState | undefined;
@@ -476,6 +477,9 @@ export default function (pi) {
     if (blockedCount > 0) {
       return { state: "blocked" as const, message: blockedMessage };
     }
+    if (promptCount > 0) {
+      return { state: "waiting" as const, message: "prompt" };
+    }
     if (agentActive) {
       return { state: "working" as const, message: undefined };
     }
@@ -519,6 +523,18 @@ export default function (pi) {
 
     blockedCount += 1;
     blockedMessage = data.label;
+    publishState();
+  });
+
+  pi.on("ui_prompt_start", () => {
+    if (!rootSession) return;
+    promptCount += 1;
+    publishState();
+  });
+
+  pi.on("ui_prompt_end", () => {
+    if (!rootSession) return;
+    promptCount = Math.max(0, promptCount - 1);
     publishState();
   });
 

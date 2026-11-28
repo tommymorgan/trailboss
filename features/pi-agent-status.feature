@@ -37,3 +37,17 @@ Feature: Pi agent status reporting
     When another Pi session reports working through the pane's inherited locator
     And the root Pi session reports idle
     Then the pane shows idle for the root Pi session
+
+  Scenario Outline: PiPromptReportsWaitingUntilAnswered
+    Given a Pi TUI root session has reported working
+    When Pi emits ui_prompt_start with kind "<kind>" and title "Claude hook approval"
+    Then Trailboss receives state "waiting" with message "prompt"
+    When Pi emits ui_prompt_end
+    Then Trailboss receives state "working"
+
+    Examples:
+      | kind    |
+      | confirm |
+      | select  |
+      | input   |
+      | editor  |

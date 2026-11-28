@@ -353,11 +353,11 @@ Scenario: NoRowShowsAQuestionMark
 > Boundary verification: the Bun asset suite's recording socket observes the requests below; a throwaway session with the reinstalled reporter and a real Pi shows a violet dot while an extension's confirm dialog is open, and yellow again after it is answered.
 > Accepted gaps: see ADR 0009 "Accepted gaps in knowing when a Pi agent needs Tommy".
 
-<!-- TODO -->
+<!-- DONE -->
 # Living: features/pi-agent-status.feature::PiPromptReportsWaitingUntilAnswered
 # Action: creates
-# Status: TODO
-# Living updated: NO
+# Status: DONE
+# Living updated: YES
 Scenario Outline: PiPromptReportsWaitingUntilAnswered
   Given a Pi TUI root session has reported working
   When Pi emits ui_prompt_start with kind "<kind>" and title "Claude hook approval"

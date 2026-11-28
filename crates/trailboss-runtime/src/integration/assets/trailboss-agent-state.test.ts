@@ -824,6 +824,32 @@ test("Pi blocked state outranks background waiting", async () => {
   ]);
 });
 
+for (const kind of ["confirm", "select", "input", "editor"]) {
+  test(`Pi reports waiting on a ${kind} prompt until it is answered`, async () => {
+    const requests = await startRecordingServer(`pi-prompt-${kind}`);
+    const { handlers, pi } = createExtensionHarness();
+    const { default: install } = await importFresh("./pi/trailboss-agent-state.ts");
+    install(pi);
+
+    let idle = true;
+    const context = piContext(() => idle);
+    await handlers.get("session_start")?.({ reason: "startup" }, context);
+    idle = false;
+    handlers.get("agent_start")?.({}, context);
+    await waitFor(() => requestStates(requests).at(-1) === "working");
+
+    handlers.get("ui_prompt_start")?.({ kind, title: "Claude hook approval" }, context);
+    await waitFor(() => requestStates(requests).at(-1) === "waiting");
+    handlers.get("ui_prompt_end")?.({ kind }, context);
+    await waitFor(() => requestStates(requests).at(-1) === "working");
+    expect(requestStateMessages(requests).slice(-3)).toEqual([
+      ["working", undefined],
+      ["waiting", "prompt"],
+      ["working", undefined],
+    ]);
+  });
+}
+
 test("Pi background label change sends no transient idle", async () => {
   const requests = await startRecordingServer("pi-background-label");
   const { eventHandlers, handlers, pi } = createExtensionHarness();
