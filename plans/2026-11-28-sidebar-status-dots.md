@@ -212,11 +212,11 @@ Scenario: OutdatedPluginIsNamedWithItsFix
   Then it prints "Sidebar Menus plugin is outdated" followed by a "fix:" line naming the plugin's install path and "scripts/build-plugins"
   And it exits 1
 
-<!-- TODO -->
+<!-- DONE -->
 # Living: features/doctor.feature::DoctorWithoutAServerStillChecksReporters
 # Action: creates
-# Status: TODO
-# Living updated: NO
+# Status: DONE
+# Living updated: YES
 Scenario: DoctorWithoutAServerStillChecksReporters
   Given no server is running for the session
   When I run "trailboss doctor"

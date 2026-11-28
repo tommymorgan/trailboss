@@ -9,37 +9,48 @@ pub(super) fn run_doctor_command(args: &[String]) -> std::io::Result<i32> {
         eprintln!("usage: trailboss doctor");
         return Ok(2);
     }
-    let mut found = check_server()?;
-    found |= check_reporters();
-    found |= check_plugins()?;
-    Ok(i32::from(found))
+    let Some(server_found) = check_server()? else {
+        println!("server is not running; plugins were not checked");
+        check_reporters();
+        return Ok(1);
+    };
+    let reporters_found = check_reporters();
+    let plugins_found = check_plugins()?;
+    Ok(i32::from(server_found || reporters_found || plugins_found))
 }
 
 /// Compares this program with the running server. Returns whether it found
-/// something to fix.
-fn check_server() -> std::io::Result<bool> {
-    let status = super::target::server_status(&super::target::api_client()?)
-        .map_err(super::api_client_error_to_io)?;
+/// something to fix, or `None` when no server is running.
+fn check_server() -> std::io::Result<Option<bool>> {
+    let status = match super::target::server_status(&super::target::api_client()?) {
+        Ok(status) => status,
+        Err(crate::api::client::ApiClientError::Io(err))
+            if !super::target::is_remote() && super::server_not_running_error(&err) =>
+        {
+            return Ok(None);
+        }
+        Err(err) => return Err(super::api_client_error_to_io(err)),
+    };
     if let (Some(server), Some(client)) = (
         status.build_identity.as_deref(),
         crate::build_info::build_identity(),
     ) {
         if server == client {
             println!("client and server: ok");
-            return Ok(false);
+            return Ok(Some(false));
         }
         println!("server and this program are different builds");
         println!("fix: trailboss server live-handoff");
-        return Ok(true);
+        return Ok(Some(true));
     }
     println!("server build could not be identified; compared version strings only");
     if status.version.as_deref() == Some(crate::build_info::version().as_str()) {
         println!("client and server: ok");
-        return Ok(false);
+        return Ok(Some(false));
     }
     println!("server and this program are different versions");
     println!("fix: trailboss server live-handoff");
-    Ok(true)
+    Ok(Some(true))
 }
 
 /// Reports outdated installed agent reporters. Returns whether any were found.

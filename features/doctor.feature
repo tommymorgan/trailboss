@@ -33,3 +33,10 @@ Feature: trailboss doctor reports everything that is out of date
     When I run "trailboss doctor"
     Then it prints "Sidebar Menus plugin is outdated" followed by a "fix:" line naming the plugin's install path and "scripts/build-plugins"
     And it exits 1
+
+  Scenario: DoctorWithoutAServerStillChecksReporters
+    Given no server is running for the session
+    When I run "trailboss doctor"
+    Then it prints that the server is not running and that plugins were not checked
+    And it prints the agent reporter result
+    And it exits 1

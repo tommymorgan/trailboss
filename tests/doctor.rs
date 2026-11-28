@@ -265,3 +265,22 @@ fn outdated_plugin_is_named_with_its_fix() {
     assert_eq!(code, 1, "doctor printed {stdout:?}");
     assert_living("OutdatedPluginIsNamedWithItsFix");
 }
+
+#[test]
+fn doctor_without_a_server_still_checks_reporters() {
+    let (home, name) = owned_home("no-server");
+    install_pi_reporter_one_version_behind(&home);
+    let (code, stdout) = doctor(&home, &name);
+    let _ = std::fs::remove_dir_all(&home);
+    assert_eq!(
+        (code, stdout.as_str()),
+        (
+            1,
+            "server is not running; plugins were not checked\n\
+             Pi reporter is outdated\n\
+             fix: trailboss integration install pi\n\
+             running Pi agents load the new reporter only after they restart\n"
+        )
+    );
+    assert_living("DoctorWithoutAServerStillChecksReporters");
+}
