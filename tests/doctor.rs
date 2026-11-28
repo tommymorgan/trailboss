@@ -1,6 +1,9 @@
 //! `trailboss doctor` reports a server that is a different build, outdated
 //! agent reporters and outdated shipped plugins, each with its fix.
+#[path = "support/doctor_environment.rs"]
+mod doctor_environment;
 mod support;
+use doctor_environment::remove_inherited_agent_environment;
 use serde_json::json;
 use std::{
     path::{Path, PathBuf},
@@ -17,28 +20,7 @@ const SHIPPED_DIRECTORIES: [&str; 4] =
 fn doctor(home: &Path, session: &str) -> (i32, String) {
     let mut command = Command::new(support::executable());
     command.args(["--session", session, "doctor"]);
-    for (key, _) in std::env::vars_os().filter(|(key, _)| {
-        let name = key.to_string_lossy();
-        name.starts_with("TRAILBOSS_")
-            || name.starts_with("HERDR_")
-            || name.starts_with("PI_")
-            || matches!(
-                name.as_ref(),
-                "CLAUDE_CONFIG_DIR"
-                    | "CODEX_HOME"
-                    | "KIMI_CODE_HOME"
-                    | "COPILOT_HOME"
-                    | "QODER_CONFIG_DIR"
-                    | "QWEN_HOME"
-                    | "CURSOR_CONFIG_DIR"
-                    | "ANTIGRAVITY_CLI_CONFIG_DIR"
-                    | "GROK_CONFIG_DIR"
-                    | "GROK_HOME"
-                    | "HERMES_HOME"
-            )
-    }) {
-        command.env_remove(key);
-    }
+    remove_inherited_agent_environment(&mut command);
     for key in HOMES {
         command.env(key, home);
     }

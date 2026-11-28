@@ -33,7 +33,7 @@ pub(super) fn command() -> Command {
         .subcommand(status_command())
         .subcommand(
             Command::new("doctor")
-                .about("Report outdated shipped plugins; changes nothing"),
+                .about("Report a mismatched server build, outdated agent reporters and outdated shipped plugins; changes nothing"),
         )
         .subcommand(config_command())
         .subcommand(machine::command())

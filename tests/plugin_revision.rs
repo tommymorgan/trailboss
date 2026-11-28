@@ -9,7 +9,10 @@ use std::{
 };
 #[path = "support/console.rs"]
 mod console;
+#[path = "support/doctor_environment.rs"]
+mod doctor_environment;
 use console::Console;
+use doctor_environment::remove_inherited_agent_environment;
 use support::{Core, HOMES};
 use trailboss::{core::Core as NativeCore, terminal, Client};
 use trailboss_runtime::plugin_revision::{expected_revision, OUTDATED_NOTICE};
@@ -922,12 +925,7 @@ fn doctor(core: &Core) -> (i32, String, Duration) {
     for key in HOMES {
         command.env(key, &core.home);
     }
-    for (key, _) in std::env::vars_os().filter(|(key, _)| {
-        let name = key.to_string_lossy();
-        name.starts_with("TRAILBOSS_") || name.starts_with("HERDR_")
-    }) {
-        command.env_remove(key);
-    }
+    remove_inherited_agent_environment(&mut command);
     command.env("TRAILBOSS_CONFIG_PATH", core.home.join("config.toml"));
     let started = Instant::now();
     let output = command.output().unwrap();

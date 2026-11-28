@@ -31,10 +31,9 @@ fn check_server() -> std::io::Result<Option<bool>> {
         }
         Err(err) => return Err(super::api_client_error_to_io(err)),
     };
-    if let (Some(server), Some(client)) = (
-        status.build_identity.as_deref(),
-        crate::build_info::build_identity(),
-    ) {
+    let server_identity = status.build_identity.as_deref();
+    let client_identity = crate::build_info::build_identity();
+    if let (Some(server), Some(client)) = (server_identity, client_identity) {
         if server == client {
             println!("client and server: ok");
             return Ok(Some(false));
@@ -43,7 +42,10 @@ fn check_server() -> std::io::Result<Option<bool>> {
         println!("fix: trailboss server live-handoff");
         return Ok(Some(true));
     }
-    println!("server build could not be identified; compared version strings only");
+    println!(
+        "{}",
+        unidentified_build_notice(server_identity, client_identity)
+    );
     if status.version.as_deref() == Some(crate::build_info::version().as_str()) {
         println!("client and server: ok");
         return Ok(Some(false));
@@ -51,6 +53,17 @@ fn check_server() -> std::io::Result<Option<bool>> {
     println!("server and this program are different versions");
     println!("fix: trailboss server live-handoff");
     Ok(Some(true))
+}
+
+/// Names the side whose build identity is missing when doctor falls back to
+/// comparing version strings.
+fn unidentified_build_notice(server: Option<&str>, client: Option<&str>) -> &'static str {
+    match (server, client) {
+        (Some(_), None) => {
+            "this program's build could not be identified; compared version strings only"
+        }
+        _ => "server build could not be identified; compared version strings only",
+    }
 }
 
 /// Reports outdated installed agent reporters. Returns whether any were found.
@@ -126,4 +139,25 @@ pub(super) fn outdated_shipped_plugins(
             .filter_map(|probe| probe.join().ok().flatten())
             .collect()
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::unidentified_build_notice;
+
+    #[test]
+    fn unidentified_build_notice_names_the_side_without_an_identity() {
+        assert_eq!(
+            unidentified_build_notice(None, Some("client")),
+            "server build could not be identified; compared version strings only"
+        );
+        assert_eq!(
+            unidentified_build_notice(None, None),
+            "server build could not be identified; compared version strings only"
+        );
+        assert_eq!(
+            unidentified_build_notice(Some("server"), None),
+            "this program's build could not be identified; compared version strings only"
+        );
+    }
 }
