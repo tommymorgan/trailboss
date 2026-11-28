@@ -7927,6 +7927,68 @@ fn completion_guard_api_report(server: &mut HeadlessServer, method: api::schema:
     serde_json::from_str::<api::schema::SuccessResponse>(&response).expect("successful report");
 }
 
+/// Reports state "waiting" with `message` for the guard pane and returns the
+/// pane's `agent_status` and `waiting_for` as `pane.get` shows them.
+fn report_waiting_and_get_pane(
+    server: &mut HeadlessServer,
+    public_pane_id: &str,
+    seq: u64,
+    message: &str,
+) -> (serde_json::Value, serde_json::Value) {
+    completion_guard_api_report(
+        server,
+        api::schema::Method::PaneReportAgent(api::schema::PaneReportAgentParams {
+            pane_id: public_pane_id.into(),
+            source: "prime-agent".into(),
+            agent: "prime-agent".into(),
+            state: api::schema::PaneAgentState::Waiting,
+            message: Some(message.into()),
+            seq: Some(seq),
+            agent_session_id: Some("01a0".into()),
+            agent_session_path: None,
+            resume_argv: None,
+        }),
+    );
+    let (respond_to, response_rx) = std::sync::mpsc::channel();
+    server.handle_api_request_with_shutdown_check(api::ApiRequestMessage {
+        #[cfg(unix)]
+        route_admission: None,
+        request: serde_json::from_value(serde_json::json!({
+            "id": "pane", "method": "pane.get", "params": {"pane_id": public_pane_id}
+        }))
+        .unwrap(),
+        respond_to,
+        response_write_complete: None,
+    });
+    let response: serde_json::Value = serde_json::from_str(
+        &response_rx
+            .recv_timeout(Duration::from_millis(100))
+            .unwrap(),
+    )
+    .unwrap();
+    let pane = &response["result"]["pane"];
+    (pane["agent_status"].clone(), pane["waiting_for"].clone())
+}
+
+/// features/agent-tree.feature::WaitReasonIsReportedOnThePane
+#[test]
+fn wait_reason_is_reported_on_the_pane() {
+    let rows = [
+        ("awaiting background work", serde_json::json!("background")),
+        ("question", serde_json::json!("question")),
+        ("approval", serde_json::Value::Null),
+    ];
+    for (message, expected_waiting_for) in rows {
+        let (writer, _control_rx, _render_rx) = test_client_writer();
+        let (mut server, pane_id) = completion_guard_server(writer);
+        let public_pane_id = server.app.public_pane_id(0, pane_id).unwrap();
+        let (agent_status, waiting_for) =
+            report_waiting_and_get_pane(&mut server, &public_pane_id, 1, message);
+        assert_eq!(agent_status, "waiting", "row {message:?}");
+        assert_eq!(waiting_for, expected_waiting_for, "row {message:?}");
+    }
+}
+
 #[test]
 fn a_waiting_agent_reporting_a_question_is_marked_as_waiting_for_a_question() {
     let (writer, _control_rx, _render_rx) = test_client_writer();
@@ -7966,7 +8028,7 @@ fn a_waiting_agent_reporting_a_question_is_marked_as_waiting_for_a_question() {
         response["result"]["pane"]["waiting_for"].clone()
     };
 
-    completion_guard_api_report(&mut server, report(1, "awaiting background work"));
+    completion_guard_api_report(&mut server, report(1, "approval"));
     assert_eq!(waiting_for(&mut server), serde_json::Value::Null);
     let before = pane_updated_events(&server.app.event_hub);
     completion_guard_api_report(&mut server, report(2, "question"));
@@ -7976,7 +8038,7 @@ fn a_waiting_agent_reporting_a_question_is_marked_as_waiting_for_a_question() {
         "subscribers were not told the waiting pane now waits for a question"
     );
     let before = pane_updated_events(&server.app.event_hub);
-    completion_guard_api_report(&mut server, report(3, "awaiting background work"));
+    completion_guard_api_report(&mut server, report(3, "approval"));
     assert_eq!(waiting_for(&mut server), serde_json::Value::Null);
     assert!(
         pane_updated_events(&server.app.event_hub) > before,

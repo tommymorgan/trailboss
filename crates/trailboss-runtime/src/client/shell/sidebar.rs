@@ -210,6 +210,7 @@ pub(in crate::client::shell) fn plugin_segment_style(
         "status-blocked" => Style::default().fg(palette.red),
         "status-waiting" => Style::default().fg(palette.mauve),
         "status-question" => Style::default().fg(palette.peach),
+        "status-background" => Style::default().fg(palette.blue),
         "status-done" => Style::default().fg(palette.green),
         "status-idle" => Style::default().fg(palette.green),
         _ => base,
@@ -1256,6 +1257,29 @@ mod question_role_tests {
         assert_ne!(
             question,
             plugin_segment_style("status-waiting", base, &palette)
+        );
+    }
+
+    #[test]
+    fn a_background_wait_is_blue_and_other_roles_keep_their_colors() {
+        let palette = Palette::catppuccin();
+        let base = Style::default();
+        let fg = |color| Style::default().fg(color);
+        assert_eq!(
+            plugin_segment_style("status-background", base, &palette),
+            fg(palette.blue)
+        );
+        assert_eq!(
+            plugin_segment_style("status-waiting", base, &palette),
+            fg(palette.mauve)
+        );
+        assert_eq!(
+            plugin_segment_style("status-question", base, &palette),
+            fg(palette.peach)
+        );
+        assert_eq!(
+            plugin_segment_style("status-working", base, &palette),
+            fg(palette.yellow)
         );
     }
 }

@@ -47,6 +47,7 @@ pub(crate) fn role_color(role: &str) -> Color {
         "status-working" => Color::Yellow,
         "status-blocked" => Color::Red,
         "status-waiting" => WAITING_COLOR,
+        "status-background" => Color::Blue,
         "status-done" => Color::Green,
         _ => Color::Reset,
     }
@@ -143,6 +144,11 @@ fn themed_color(role: &str, focused: bool) -> Color {
             b: 85,
         },
         "status-waiting" => WAITING_COLOR,
+        "status-background" => Color::Rgb {
+            r: 111,
+            g: 143,
+            b: 192,
+        },
         _ if focused => Color::Rgb {
             r: 242,
             g: 238,
@@ -514,4 +520,25 @@ pub(crate) fn draw_row(
         SetForegroundColor(Color::Reset)
     )?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_background_wait_is_blue_and_other_roles_keep_their_colors() {
+        assert_eq!(role_color("status-background"), Color::Blue);
+        assert_eq!(
+            themed_color("status-background", false),
+            Color::Rgb {
+                r: 111,
+                g: 143,
+                b: 192,
+            }
+        );
+        assert_eq!(role_color("status-waiting"), WAITING_COLOR);
+        assert_eq!(themed_color("status-waiting", false), WAITING_COLOR);
+        assert_eq!(role_color("status-working"), Color::Yellow);
+    }
 }

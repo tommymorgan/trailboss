@@ -25,3 +25,15 @@ Feature: Agent-tree declarations
       | tab.focused | selected tab |
       | pane.agent_detected | detected agent |
       | pane.updated | changed agent status |
+
+  Scenario Outline: WaitReasonIsReportedOnThePane
+    Given a Pi pane whose reporter has reported state "waiting" with message "<message>"
+    When I run "trailboss pane get" for that pane
+    Then the pane's agent_status is "waiting"
+    And the pane's waiting_for is <waiting_for>
+
+    Examples:
+      | message                  | waiting_for  |
+      | awaiting background work | "background" |
+      | question                 | "question"   |
+      | approval                 | absent       |

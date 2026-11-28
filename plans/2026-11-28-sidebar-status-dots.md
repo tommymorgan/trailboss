@@ -236,11 +236,11 @@ Scenario: DoctorWithoutAServerStillChecksReporters
 > Shippable state: the pane JSON API reports `waiting_for: "background"` for a background wait. Both renderers draw the new `status-background` role blue; every other role keeps its color, including `status-question`. No shipped plugin emits `status-background` yet, so the plugin-drawn sidebar is unchanged. `waiting_for` travels only on the JSON API; the bincode protocol is untouched.
 > Boundary verification: `trailboss pane get` on a throwaway session shows the reason for each row of the outline below; the session's sidebar is unchanged with the plugin from Task 1.1.
 
-<!-- TODO -->
+<!-- DONE -->
 # Living: features/agent-tree.feature::WaitReasonIsReportedOnThePane
 # Action: creates
-# Status: TODO
-# Living updated: NO
+# Status: DONE
+# Living updated: YES
 Scenario Outline: WaitReasonIsReportedOnThePane
   Given a Pi pane whose reporter has reported state "waiting" with message "<message>"
   When I run "trailboss pane get" for that pane

@@ -1168,11 +1168,12 @@
           "type": "object"
         },
         "WaitingFor": {
-          "description": "What a waiting agent is waiting for, when its reporter says. Background\nwork also reports Waiting; only an agent waiting for the user's answer is\nmarked, so the sidebar can tell the two apart.",
+          "description": "What a waiting agent is waiting for, when its reporter says. Background\nwork and a question for the user are marked; any other wait has no reason,\nso the sidebar can tell background work from a wait that needs the user.",
           "oneOf": [
             {
               "enum": [
-                "question"
+                "question",
+                "background"
               ],
               "type": "string"
             },
@@ -12361,11 +12362,12 @@
           "type": "string"
         },
         "WaitingFor": {
-          "description": "What a waiting agent is waiting for, when its reporter says. Background\nwork also reports Waiting; only an agent waiting for the user's answer is\nmarked, so the sidebar can tell the two apart.",
+          "description": "What a waiting agent is waiting for, when its reporter says. Background\nwork and a question for the user are marked; any other wait has no reason,\nso the sidebar can tell background work from a wait that needs the user.",
           "oneOf": [
             {
               "enum": [
-                "question"
+                "question",
+                "background"
               ],
               "type": "string"
             },

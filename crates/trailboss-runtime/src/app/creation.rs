@@ -439,18 +439,22 @@ fn terminal_agent_session_info(
         })
 }
 
-/// A pane is waiting for a question only while its live reporter says so.
+/// A pane has a wait reason only while its live reporter says it is waiting
+/// for a question or for its own background work.
 fn terminal_waiting_for(
     terminal: &crate::terminal::TerminalState,
 ) -> Option<crate::api::schema::WaitingFor> {
-    terminal
-        .hook_authority
-        .as_ref()
-        .filter(|authority| {
-            authority.state == crate::detect::AgentState::Waiting
-                && terminal.state == crate::detect::AgentState::Waiting
-                && authority.message.as_deref()
-                    == Some(crate::api::schema::QUESTION_WAITING_MESSAGE)
-        })
-        .map(|_| crate::api::schema::WaitingFor::Question)
+    let authority = terminal.hook_authority.as_ref().filter(|authority| {
+        authority.state == crate::detect::AgentState::Waiting
+            && terminal.state == crate::detect::AgentState::Waiting
+    })?;
+    match authority.message.as_deref()? {
+        crate::api::schema::QUESTION_WAITING_MESSAGE => {
+            Some(crate::api::schema::WaitingFor::Question)
+        }
+        crate::api::schema::BACKGROUND_WAITING_MESSAGE => {
+            Some(crate::api::schema::WaitingFor::Background)
+        }
+        _ => None,
+    }
 }
