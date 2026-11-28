@@ -135,11 +135,11 @@ Scenario: OlderRemoteClientStillDrawsTheSidebar
   When the retained baseline client attaches
   Then its sidebar shows the "work" header and the "build" row
 
-<!-- TODO -->
+<!-- DONE -->
 # Living: features/declarations.feature::BuildPluginsAssemblesAUsableInstall
 # Action: creates
-# Status: TODO
-# Living updated: NO
+# Status: DONE
+# Living updated: YES
 Scenario: BuildPluginsAssemblesAUsableInstall
   Given a clean checkout with Bun and Cargo installed
   When I run "scripts/build-plugins --out /tmp/plugins"

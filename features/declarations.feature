@@ -96,3 +96,10 @@ Feature: Public declarations determine application composition
     And a space "work" with a tab "build"
     When the retained baseline client attaches
     Then its sidebar shows the "work" header and the "build" row
+
+  Scenario: BuildPluginsAssemblesAUsableInstall
+    Given a clean checkout with Bun and Cargo installed
+    When I run "scripts/build-plugins --out /tmp/plugins"
+    Then it exits 0
+    And "/tmp/plugins" holds the four shipped plugins, each with its program and a manifest that launches that program
+    And a Core started with "/tmp/plugins" as its shipped-plugin directory draws the sidebar and opens the command palette with Bun removed from PATH

@@ -706,3 +706,150 @@ fn older_remote_client_still_draws_the_sidebar() {
     });
     assert_living("OlderRemoteClientStillDrawsTheSidebar");
 }
+
+/// An installed executable with the plugins from scripts/build-plugins
+/// beside it, run with Bun removed from PATH. Dropping it stops its Core.
+struct Installed {
+    home: PathBuf,
+    name: String,
+    executable: PathBuf,
+    path: std::ffi::OsString,
+}
+
+impl Installed {
+    fn command(&self) -> portable_pty::CommandBuilder {
+        let mut command = portable_pty::CommandBuilder::new(&self.executable);
+        command.args(["--session", &self.name]);
+        for key in HOMES {
+            command.env(key, &self.home);
+        }
+        for (key, _) in std::env::vars_os().filter(|(key, _)| {
+            let name = key.to_string_lossy();
+            name.starts_with("TRAILBOSS_") || name.starts_with("HERDR_")
+        }) {
+            command.env_remove(key);
+        }
+        command.env("TRAILBOSS_CONFIG_PATH", self.home.join("config.toml"));
+        command.env("TRAILBOSS_STARTUP_CWD", &self.home);
+        command.env("PATH", &self.path);
+        command.env("TERM", "xterm-256color");
+        command.env("SHELL", "/bin/sh");
+        for key in ["NO_COLOR", "DISPLAY", "WAYLAND_DISPLAY", "XAUTHORITY"] {
+            command.env_remove(key);
+        }
+        command
+    }
+    fn cli(&self, args: &[&str]) -> (i32, String) {
+        let mut command = Command::new(&self.executable);
+        command.args(["--session", &self.name]).args(args);
+        for key in HOMES {
+            command.env(key, &self.home);
+        }
+        for (key, _) in std::env::vars_os().filter(|(key, _)| {
+            let name = key.to_string_lossy();
+            name.starts_with("TRAILBOSS_") || name.starts_with("HERDR_")
+        }) {
+            command.env_remove(key);
+        }
+        command
+            .env("TRAILBOSS_CONFIG_PATH", self.home.join("config.toml"))
+            .env("PATH", &self.path);
+        let output = command.output().unwrap();
+        (
+            output.status.code().unwrap_or(-1),
+            String::from_utf8_lossy(&output.stdout).into_owned(),
+        )
+    }
+}
+
+impl Drop for Installed {
+    fn drop(&mut self) {
+        let _ = self.cli(&["server", "stop"]);
+        let _ = std::fs::remove_dir_all(&self.home);
+    }
+}
+
+#[test]
+fn build_plugins_assembles_a_usable_install() {
+    let (home, name) = owned_home("built-install");
+    let bin = home.join("install");
+    let plugins = build_plugins(&bin);
+    let path = std::env::join_paths(
+        std::env::split_paths(&std::env::var_os("PATH").unwrap())
+            .filter(|directory| !directory.join("bun").exists()),
+    )
+    .unwrap();
+    for plugin in &SHIPPED {
+        let directory = plugins.join(plugin.directory);
+        let manifest = std::fs::read_to_string(directory.join("trailboss-plugin.toml")).unwrap();
+        // The UI command's program: the first quoted word after `[[ui]]`.
+        let program = manifest
+            .split("[[ui]]")
+            .nth(1)
+            .and_then(|ui| ui.split("command = [\"").nth(1))
+            .and_then(|command| command.split('"').next())
+            .unwrap_or_else(|| panic!("{} has no UI command", plugin.name));
+        assert_ne!(program, "bun", "{} launches Bun", plugin.name);
+        let program = directory.join(program).canonicalize().unwrap();
+        assert!(
+            program.starts_with(plugins.canonicalize().unwrap()),
+            "{} launches {program:?} outside the install",
+            plugin.name
+        );
+        let output = Command::new(&program)
+            .arg("--revision")
+            .env("PATH", &path)
+            .output()
+            .unwrap();
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout).trim(),
+            expected_revision(plugin.plugin_id).unwrap().to_string(),
+            "{} program {program:?}",
+            plugin.name
+        );
+    }
+    let executable = bin.join("trailboss");
+    std::fs::copy(support::executable(), &executable).unwrap();
+    let installed = Installed {
+        home,
+        name,
+        executable,
+        path,
+    };
+    let mut console = Console::from_command(installed.command());
+    console.wait(|rows| {
+        rows.iter().any(|row| {
+            row.chars()
+                .take(SIDEBAR_WIDTH)
+                .collect::<String>()
+                .contains('○')
+        })
+    });
+    console.text("\x1bOP");
+    console.wait(|rows| rows.iter().any(|row| row.contains("New space")));
+    let (code, stdout) = installed.cli(&["plugin", "list", "--json"]);
+    assert_eq!(code, 0, "{stdout}");
+    let listed: serde_json::Value = serde_json::from_str(&stdout).unwrap();
+    let roots: Vec<_> = listed["result"]["plugins"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|plugin| plugin["plugin_root"].as_str().unwrap().to_owned())
+        .collect();
+    // The client links Agent Tree only once it is registered, as in the package.
+    assert_eq!(roots.len(), 3, "{roots:?}");
+    for root in &roots {
+        assert!(
+            Path::new(root).starts_with(plugins.canonicalize().unwrap()),
+            "{root} is not from the built install"
+        );
+    }
+    let agent_tree = plugins.join("agent-tree");
+    let (code, stdout) = installed.cli(&["plugin", "link", agent_tree.to_str().unwrap()]);
+    assert_eq!(code, 0, "{stdout}");
+    // Every linked program answers its revision with Bun off PATH.
+    let (code, stdout) = installed.cli(&["doctor"]);
+    assert_eq!((code, stdout.as_str()), (0, ""));
+    drop(console);
+    assert_living("BuildPluginsAssemblesAUsableInstall");
+}
