@@ -120,6 +120,7 @@ fn install(root: &Path, answer: impl Fn(&str) -> Answer) -> PathBuf {
 
 struct Session {
     core: Core,
+    plugins: PathBuf,
     workspace_id: String,
     tab_id: String,
 }
@@ -154,6 +155,7 @@ impl Session {
         }
         Self {
             core,
+            plugins: plugins.to_owned(),
             workspace_id,
             tab_id,
         }
@@ -556,4 +558,40 @@ fn disabled_plugin_is_not_called_outdated() {
     );
     session.frame(|frame| frame.notice_lines() == 0);
     assert_living("DisabledPluginIsNotCalledOutdated");
+}
+
+#[test]
+fn warning_clears_when_the_only_stale_plugin_is_replaced() {
+    let mut session = Session::start(|name| {
+        if name == "Agent Tree" {
+            Answer::Error
+        } else {
+            Answer::Current
+        }
+    });
+    session.frame(|frame| frame.last_sidebar_line() == OUTDATED_NOTICE);
+    let panes = |session: &Session| {
+        session.core.request("session.snapshot", json!({}))["snapshot"]["panes"].clone()
+    };
+    let boot = session.client(|client| !client.boot_id.is_empty()).boot_id;
+    assert!(!boot.is_empty());
+    let before = panes(&session);
+    let agent_tree = session.plugins.join("agent-tree");
+    write_program(&agent_tree, &SHIPPED[0], Answer::Current);
+    // Linking the same directory again restarts its declaration stream.
+    session
+        .core
+        .request("plugin.link", json!({"path":agent_tree, "enabled":true}));
+    session.frame(|frame| frame.notice_lines() == 0);
+    assert!(
+        session.core.child.try_wait().unwrap().is_none(),
+        "Core exited"
+    );
+    assert_eq!(
+        session.client(|client| !client.boot_id.is_empty()).boot_id,
+        boot,
+        "Core restarted"
+    );
+    assert_eq!(panes(&session), before, "panes changed");
+    assert_living("WarningClearsWhenTheOnlyStalePluginIsReplaced");
 }

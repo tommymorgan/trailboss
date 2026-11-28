@@ -100,11 +100,11 @@ Scenario: DisabledPluginIsNotCalledOutdated
   When the sidebar is rendered
   Then no sidebar line reads "run trailboss doctor"
 
-<!-- TODO -->
+<!-- DONE -->
 # Living: features/declarations.feature::WarningClearsWhenTheOnlyStalePluginIsReplaced
 # Action: creates
-# Status: TODO
-# Living updated: NO
+# Status: DONE
+# Living updated: YES
 Scenario: WarningClearsWhenTheOnlyStalePluginIsReplaced
   Given a running Core whose only outdated plugin is Agent Tree
   And whose sidebar shows "run trailboss doctor"

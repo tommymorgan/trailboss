@@ -76,3 +76,10 @@ Feature: Public declarations determine application composition
     And whose other three shipped plugins print the current revision
     When the sidebar is rendered
     Then no sidebar line reads "run trailboss doctor"
+
+  Scenario: WarningClearsWhenTheOnlyStalePluginIsReplaced
+    Given a running Core whose only outdated plugin is Agent Tree
+    And whose sidebar shows "run trailboss doctor"
+    When the Agent Tree program is replaced by one printing the current revision and its declaration stream restarts
+    Then no sidebar line reads "run trailboss doctor"
+    And the Core process and its panes are the same as before
