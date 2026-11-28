@@ -41,7 +41,7 @@ export const Entity = z.object({
   position: z.number().int().nonnegative(),
   focused: z.boolean(),
   agentStatus: z.string(),
-  // Set on a waiting pane whose agent waits for the user's answer.
+  // The wait reason ("question" or "background") when Core reports one.
   waitingFor: z.string().nullable().optional(),
   agent: z.string().nullable(),
   cwd: z.string().nullable(),

@@ -14,7 +14,7 @@ use crate::api::schema::InstalledPluginInfo;
 /// output changes in a way a user can see.
 pub const SHIPPED_PLUGIN_REVISIONS: [(&str, u32); 4] = [
     ("tommymorgan.agent-tree", 2),
-    ("tommymorgan.stock-ui", 1),
+    ("tommymorgan.stock-ui", 2),
     ("tommymorgan.sidebar-menus", 1),
     ("tommymorgan.command-palette", 1),
 ];

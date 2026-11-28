@@ -84,7 +84,7 @@ function renameModal(kind: 'space' | 'tab'): Widget {
 }
 
 /** Trailboss compares this with the revision it was built with; raise it when the composition changes. */
-export const STOCK_UI_REVISION = 1
+export const STOCK_UI_REVISION = 2
 
 if (import.meta.main && process.argv.includes('--revision')) {
   console.log(STOCK_UI_REVISION)

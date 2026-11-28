@@ -933,10 +933,11 @@ fn revision_probe_stops_waiting_when_a_descendant_holds_stdout() {
 
 #[test]
 fn revision_probe_uses_the_stream_entry_core_starts() {
-    let current = (
-        "current",
-        "[ \"$1\" = --revision ] && { echo 1; exit 0; }\nexec sleep 600",
+    let current_script = format!(
+        "[ \"$1\" = --revision ] && {{ echo {}; exit 0; }}\nexec sleep 600",
+        expected_revision("tommymorgan.stock-ui").unwrap()
     );
+    let current = ("current", current_script.as_str());
     let failing = ("failing", "exit 1");
     let stream = "[[ui]]\nid = \"application\"\nsurface = \"sidebar\"\ncommand = [\"./current\"]\nstream = true\n";
     for first in [
