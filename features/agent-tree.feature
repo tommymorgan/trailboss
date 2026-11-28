@@ -83,3 +83,8 @@ Feature: Agent-tree declarations
     And a tab in "work" waiting with message "approval"
     When the sidebar is rendered
     Then the "work" header shows one blue "●" and one violet "●"
+
+  Scenario: NoRowShowsAQuestionMark
+    Given a tab "probe" waiting with message "question"
+    When the sidebar is rendered
+    Then no status position in the sidebar shows "?"

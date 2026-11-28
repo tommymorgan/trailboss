@@ -305,6 +305,19 @@ The existing Ctrl-B, L switcher retains its explicit Enter/Escape finish.
 
 ## Ordinary CLI command status
 
+Each tab in the sidebar starts with one of six dots:
+
+- Yellow: an agent or command is working.
+- Blue: an agent is waiting only for its own background work.
+- Violet: something needs you, such as a question, an approval or a command
+  waiting for typed input.
+- Green: finished, and you have not looked at the tab yet.
+- Red: blocked or failed.
+- Hollow: idle.
+
+When a tab has one pane on background work and another that needs you, the
+tab is violet. A space header shows blue and violet as separate dots.
+
 The sidebar tracks commands in instrumented Bash panes, including remote
 commands reached through SSH:
 

@@ -157,10 +157,10 @@ fn living_agent_tree_feature() {
     let plan = include_str!("../plans/2026-10-10-trailboss.md");
     let scenario = "Scenario: Port the agent tree as the first widget-tree consumer";
     // Plain scenarios from plans/2026-10-10-trailboss.md (2) and
-    // plans/2026-11-28-sidebar-status-dots.md (5).
+    // plans/2026-11-28-sidebar-status-dots.md (6).
     assert_eq!(
         feature.matches("Scenario:").count(),
-        7,
+        8,
         "unimplemented living scenarios"
     );
     let from_feature: Vec<_> = feature
@@ -3208,4 +3208,29 @@ fn a_space_header_shows_background_and_needs_you_as_separate_dots() {
     );
     eprintln!("DOT work header: {dots:?} renderer=native client");
     assert_living_dots("SpaceHeaderShowsBlueAndVioletSeparately");
+}
+
+/// features/agent-tree.feature::NoRowShowsAQuestionMark
+#[test]
+fn no_sidebar_status_shows_a_question_mark() {
+    let tree = CompiledTree::start();
+    let tab = tree.tab("probe", "working", None);
+    tree.report(&tab["root_pane"]["pane_id"], "waiting", Some("question"));
+    let sidebar = tree.native_sidebar(|sidebar| {
+        sidebar
+            .dot("probe")
+            .is_some_and(|(_, color)| color == Some(VIOLET))
+    });
+    let marked: Vec<_> = sidebar
+        .rows
+        .iter()
+        .filter(|row| row.contains('?'))
+        .collect();
+    assert!(marked.is_empty(), "a status shows ?: {marked:?}");
+    eprintln!(
+        "DOT probe: question -> {:?}, header {:?} renderer=native client",
+        sidebar.dot("probe"),
+        sidebar.header_dots("work")
+    );
+    assert_living_dots("NoRowShowsAQuestionMark");
 }

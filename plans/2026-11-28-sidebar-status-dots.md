@@ -336,11 +336,11 @@ Scenario: SpaceHeaderShowsBlueAndVioletSeparately
   When the sidebar is rendered
   Then the "work" header shows one blue "●" and one violet "●"
 
-<!-- TODO -->
+<!-- DONE -->
 # Living: features/agent-tree.feature::NoRowShowsAQuestionMark
 # Action: creates
-# Status: TODO
-# Living updated: NO
+# Status: DONE
+# Living updated: YES
 Scenario: NoRowShowsAQuestionMark
   Given a tab "probe" waiting with message "question"
   When the sidebar is rendered
