@@ -1,6 +1,6 @@
 import { afterEach, expect, test } from "bun:test";
 import { rm } from "node:fs/promises";
-import { existsSync, lstatSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, readFileSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import net, { createServer, type Server } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -708,6 +708,157 @@ test("Pi reports a question for the user until the user answers", async () => {
   expect(reports().at(-1)).toEqual(["waiting", "question"]);
 });
 
+test("Pi keeps a reply request pending when background work wakes the agent, until the user answers", async () => {
+  const requests = await startRecordingServer("pi-reply-request-wake");
+  const { handlers, pi } = createExtensionHarness();
+  const { default: install } = await importFresh("./pi/trailboss-agent-state.ts");
+  install(pi);
+
+  let idle = true;
+  let reply = "";
+  const context = {
+    ...piContext(() => idle),
+    sessionManager: {
+      getSessionFile: () => undefined,
+      getSessionId: () => undefined,
+      getBranch: () => [{ type: "message", message: { role: "assistant", content: [{ type: "text", text: reply }] } }],
+    },
+  };
+  const reports = () =>
+    requests
+      .filter((request) => isRecord(request) && request.method === "pane.report_agent")
+      .map((request) => [requestState(request), (request as { params: { message?: string } }).params.message]);
+  const waitForReport = (expected: unknown[]) =>
+    waitFor(() => JSON.stringify(reports().at(-1)) === JSON.stringify(expected));
+  const start = async () => {
+    idle = false;
+    handlers.get("agent_start")?.({}, context);
+    await waitForReport(["working", undefined]);
+  };
+  const settle = (text: string, event: Record<string, unknown> = {}) => {
+    reply = text;
+    idle = true;
+    handlers.get("agent_settled")?.(event, context);
+  };
+  await handlers.get("session_start")?.({ reason: "startup" }, context);
+  await waitForReport(["idle", undefined]);
+
+  await start();
+  settle("Drafts ready.\n\n**Next:** reply with three answers: \"post\" or \"edit\" for the Carl reply, then one letter for each decision. Example: \"post, A, A\".\n\nMon Nov 30 2026, CST");
+  await waitForReport(["waiting", "question"]);
+
+  // A background worker finishes and wakes the agent; the user has not answered.
+  handlers.get("input")?.({ text: "worker done", source: "extension" }, context);
+  await start();
+  settle("The worker finished. Its results are in the report.");
+  await waitForReport(["waiting", "question"]);
+
+  // A non-human wake that is aborted keeps the request too.
+  await start();
+  settle("", { aborted: true });
+  await waitForReport(["waiting", "question"]);
+
+  handlers.get("input")?.({ text: "post, A, A", source: "interactive" }, context);
+  await waitForReport(["idle", undefined]);
+  await start();
+  settle("Posted.");
+  await waitForReport(["idle", undefined]);
+
+  // A human turn that is aborted clears the request.
+  await start();
+  settle("Pick one: A or B.");
+  await waitForReport(["waiting", "question"]);
+  handlers.get("input")?.({ text: "stop" }, context);
+  await start();
+  settle("", { aborted: true });
+  await waitForReport(["idle", undefined]);
+
+  // A new root session clears the request.
+  await start();
+  settle("Pick one: A or B.");
+  await waitForReport(["waiting", "question"]);
+  await handlers.get("session_start")?.({ reason: "new" }, context);
+  await waitForReport(["idle", undefined]);
+});
+
+test("Pi clears a reply request when the user answers through the restricted app submit", async () => {
+  const requests = await startRecordingServer("pi-reply-request-app-answer");
+  const harness = createExtensionHarness();
+  const { handlers } = harness;
+  const { default: install } = await importFresh("./pi/trailboss-agent-state.ts");
+  let idle = true;
+  let reply = "";
+  const context = {
+    hasUI: true,
+    mode: "tui",
+    isIdle: () => idle,
+    hasPendingMessages: () => false,
+    sessionManager: {
+      getSessionFile: () => piRequest.session_path,
+      getSessionId: () => "a",
+      getLeafId: () => null,
+      getEntry: () => undefined,
+      getBranch: () => [{ type: "message", message: { role: "assistant", content: [{ type: "text", text: reply }] } }],
+    },
+  };
+  const sent: string[] = [];
+  install({
+    ...harness.pi,
+    // Pi 1.7.0 delivers pi.sendUserMessage as input with source "extension".
+    sendUserMessage: (text: string) => {
+      sent.push(text);
+      handlers.get("input")?.({ text, source: "extension" }, context);
+    },
+  });
+  const reports = () =>
+    requests
+      .filter((request) => isRecord(request) && request.method === "pane.report_agent")
+      .map((request) => [requestState(request), (request as { params: { message?: string } }).params.message]);
+  const waitForReport = (expected: unknown[]) =>
+    waitFor(() => JSON.stringify(reports().at(-1)) === JSON.stringify(expected));
+  const grantPath = `/tmp/trailboss-pi-control-${process.geteuid?.()}/${process.pid}.restricted-app.json`;
+  const stat = readFileSync("/proc/self/stat", "utf8");
+  try {
+    await handlers.get("session_start")?.({ reason: "startup" }, context);
+    await waitForReport(["idle", undefined]);
+    rmSync(grantPath, { force: true });
+    writeFileSync(grantPath, JSON.stringify({
+      version: 1, pid: process.pid, proc_start_ticks: stat.slice(stat.lastIndexOf(")") + 2).split(/\s+/)[19],
+      terminal_id: "app-terminal", conversation_id: "a", session_path: piRequest.session_path,
+    }), { mode: 0o600 });
+
+    idle = false;
+    handlers.get("agent_start")?.({}, context);
+    await waitForReport(["working", undefined]);
+    reply = "Drafts ready.\n\nReply with A or B.";
+    idle = true;
+    handlers.get("agent_settled")?.({}, context);
+    await waitForReport(["waiting", "question"]);
+
+    const conversationRequest = (operation: string, params: Record<string, unknown>) => piControlRequest({
+      ...piRequest, operation: `conversation_${operation}`, terminal_id: "app-terminal", request_id: operation, params,
+    }) as Promise<{ result: Record<string, unknown> }>;
+    const { result: metadata } = await conversationRequest("read", { terminal_id: "app-terminal", max_bytes: 0 });
+    const submitted = await conversationRequest("submit", {
+      binding: metadata.binding, reporter_epoch: metadata.reporter_epoch, context_epoch: metadata.context_epoch,
+      input_id: "answer-1", text: "A", reply_style: "brief",
+    });
+    expect(submitted.result).toMatchObject({ status: "accepted_by_reporter" });
+    expect(sent).toHaveLength(1);
+    await waitForReport(["idle", undefined]);
+
+    idle = false;
+    handlers.get("agent_start")?.({}, context);
+    await waitForReport(["working", undefined]);
+    reply = "Posted A.";
+    idle = true;
+    handlers.get("agent_settled")?.({}, context);
+    await waitForReport(["idle", undefined]);
+  } finally {
+    rmSync(grantPath, { force: true });
+  }
+});
+
 test("Pi ignores RPC sessions even when UI APIs are available", async () => {
   const requests = await startRecordingServer("pi-rpc");
   const { handlers, pi } = createExtensionHarness();
@@ -1314,6 +1465,139 @@ test("OMP reports a question at the end of a turn and when asking, until the use
   handlers.get("agent_end")?.(reply("Installed."), context);
   await waitFor(() => reports().at(-1)?.[0] === "idle");
   expect(reports().at(-1)).toEqual(["idle", undefined]);
+});
+
+test("OMP keeps a reply request pending when background work wakes the agent, until the user answers", async () => {
+  const requests = await startRecordingServer("omp-reply-request-wake");
+  process.env.TRAILBOSS_OMP_IDLE_DEBOUNCE_MS = "0";
+  const { handlers, pi } = createExtensionHarness();
+  const { default: install } = await importFresh("./omp/trailboss-agent-state.ts");
+  install(pi);
+  const context = piContext(() => false);
+  const reports = () =>
+    requests
+      .filter((request) => isRecord(request) && request.method === "pane.report_agent")
+      .map((request) => [requestState(request), (request as { params: { message?: string } }).params.message]);
+  const waitForReport = (expected: unknown[]) =>
+    waitFor(() => JSON.stringify(reports().at(-1)) === JSON.stringify(expected));
+  const reply = (text: string, extra: Record<string, unknown> = {}) =>
+    ({ ...extra, messages: [{ role: "assistant", content: [{ type: "text", text }] }] });
+  handlers.get("session_start")?.({}, context);
+  await waitForReport(["working", undefined]);
+
+  // The visible reply asks for an answer while a background worker runs.
+  handlers.get("agent_end")?.(reply("Drafts ready.\n\n**Next:** reply with three answers: \"post\" or \"edit\" for the Carl reply, then one letter for each decision. Example: \"post, A, A\".\n\nMon Nov 30 2026, CST", { willContinue: true, awaitingAsyncWork: true }), context);
+  await waitForReport(["waiting", "question"]);
+
+  // The worker finishes and wakes the agent; the user has not answered.
+  handlers.get("input")?.({ text: "worker done", source: "extension" }, context);
+  handlers.get("agent_start")?.({}, context);
+  await waitForReport(["working", undefined]);
+  handlers.get("agent_end")?.(reply("The worker finished. Its results are in the report."), context);
+  await waitForReport(["waiting", "question"]);
+
+  handlers.get("input")?.({ text: "post, A, A", source: "interactive" }, context);
+  await waitForReport(["idle", undefined]);
+  handlers.get("agent_start")?.({}, context);
+  await waitForReport(["working", undefined]);
+  handlers.get("agent_end")?.(reply("Posted."), context);
+  await waitForReport(["idle", undefined]);
+});
+
+test("OMP clears a reply request when the user answers through chat submit", async () => {
+  const requests = await startRecordingServer("omp-reply-request-chat-answer");
+  process.env.TRAILBOSS_OMP_IDLE_DEBOUNCE_MS = "0";
+  const harness = createExtensionHarness();
+  const { handlers } = harness;
+  const { default: install } = await importFresh("./omp/trailboss-agent-state.ts");
+  const sent: unknown[] = [];
+  // OMP's pi.sendUserMessage prompts directly and emits no input event.
+  install({ ...harness.pi, sendUserMessage: (content: unknown) => { sent.push(content); } });
+  const context = {
+    hasUI: true,
+    isIdle: () => true,
+    hasPendingMessages: () => false,
+    sessionManager: {
+      getSessionFile: () => restartRequest.session_path,
+      getSessionId: () => "exact-conversation",
+    },
+  };
+  const reports = () =>
+    requests
+      .filter((request) => isRecord(request) && request.method === "pane.report_agent")
+      .map((request) => [requestState(request), (request as { params: { message?: string } }).params.message]);
+  const waitForReport = (expected: unknown[]) =>
+    waitFor(() => JSON.stringify(reports().at(-1)) === JSON.stringify(expected));
+  const reply = (text: string) => ({ messages: [{ role: "assistant", content: [{ type: "text", text }] }] });
+  const ready = Promise.withResolvers<void>();
+  net.createServer = (...args) => {
+    const endpointServer = Reflect.apply(createServer, net, args);
+    endpointServer.once("listening", ready.resolve);
+    endpointServer.once("error", ready.reject);
+    return endpointServer;
+  };
+  try {
+    handlers.get("session_start")?.({}, context);
+  } finally {
+    net.createServer = createServer;
+  }
+  await ready.promise;
+  await waitForReport(["idle", undefined]);
+
+  handlers.get("agent_start")?.({}, context);
+  await waitForReport(["working", undefined]);
+  handlers.get("agent_end")?.(reply("Drafts ready.\n\nReply with A or B."), context);
+  await waitForReport(["waiting", "question"]);
+
+  const { pid, pane_id, session_path } = restartRequest;
+  const frame = { operation: "chat_submit", pid, pane_id, session_path, text: "A", idempotency_key: "answer-1" };
+  expect(await controlRequest(`${JSON.stringify(frame)}\n`)).toMatchObject({ status: "accepted" });
+  expect(sent).toEqual(["A"]);
+  await waitForReport(["idle", undefined]);
+
+  handlers.get("agent_start")?.({}, context);
+  await waitForReport(["working", undefined]);
+  handlers.get("agent_end")?.(reply("Posted A."), context);
+  await waitForReport(["idle", undefined]);
+});
+
+test("OMP reads an aborted turn like Pi: no new request from its text, and the user's abort clears", async () => {
+  const requests = await startRecordingServer("omp-reply-request-abort");
+  process.env.TRAILBOSS_OMP_IDLE_DEBOUNCE_MS = "0";
+  const { handlers, pi } = createExtensionHarness();
+  const { default: install } = await importFresh("./omp/trailboss-agent-state.ts");
+  install(pi);
+  const context = piContext(() => false);
+  const reports = () =>
+    requests
+      .filter((request) => isRecord(request) && request.method === "pane.report_agent")
+      .map((request) => [requestState(request), (request as { params: { message?: string } }).params.message]);
+  const waitForReport = (expected: unknown[]) =>
+    waitFor(() => JSON.stringify(reports().at(-1)) === JSON.stringify(expected));
+  const reply = (text: string, stopReason = "stop") =>
+    ({ messages: [{ role: "assistant", stopReason, content: [{ type: "text", text }] }] });
+  handlers.get("session_start")?.({}, context);
+  await waitForReport(["working", undefined]);
+
+  // An aborted turn's partial text does not raise a new request.
+  handlers.get("agent_end")?.(reply("Drafts ready.\n\nPick one: A", "aborted"), context);
+  await waitForReport(["idle", undefined]);
+
+  // A request survives an aborted turn the user did not start.
+  handlers.get("agent_start")?.({}, context);
+  handlers.get("agent_end")?.(reply("Drafts ready.\n\nPick one: A or B."), context);
+  await waitForReport(["waiting", "question"]);
+  handlers.get("agent_start")?.({}, context);
+  await waitForReport(["working", undefined]);
+  handlers.get("agent_end")?.(reply("", "aborted"), context);
+  await waitForReport(["waiting", "question"]);
+
+  // The user's own input and an aborted turn after it leave nothing pending.
+  handlers.get("input")?.({ text: "stop", source: "interactive" }, context);
+  handlers.get("agent_start")?.({}, context);
+  await waitForReport(["working", undefined]);
+  handlers.get("agent_end")?.(reply("Pick one: A", "aborted"), context);
+  await waitForReport(["idle", undefined]);
 });
 
 test("OMP resolving an idle approval returns to idle without hiding an explicit blocker", async () => {

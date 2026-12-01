@@ -3,7 +3,7 @@ import { createConversationAdapter } from "../shared/trailboss-conversation";
 
 type Entry = { id: string; parentId: string | null; type: string; message?: { role: string; content: string | Array<{ type: string; text?: string }>; stopReason?: string; synthetic?: boolean; attribution?: string } };
 
-function fixture() {
+function fixture(options?: { beforeUserSubmit: () => void }) {
   const entries = new Map<string, Entry>();
   let leaf: string | null = null;
   let contextEpoch = "context-1";
@@ -20,7 +20,7 @@ function fixture() {
       abort: async (request: { work_fence: string }) => { if (request.work_fence !== "work-1") return { status: "rejected", reason: "work_changed", invocation: "not_started" }; aborts++; return { status: "acknowledged" }; }
     }
   };
-  const adapter = createConversationAdapter(() => ctx);
+  const adapter = createConversationAdapter(() => ctx, options);
   const call = (operation: string, params: unknown) => adapter({ operation: `conversation_${operation}`, terminal_id: "term-1", request_id: "req-1", params });
   const read = (cursor: string | null = null, max_bytes = 4096) => call("read", { terminal_id: "term-1", expected_context: cursor ? { conversation_id: "session-1", reset_entry_id: reset } : null, cursor, max_bytes });
   return { adapter, call, read, ctx,
@@ -126,6 +126,14 @@ test("simultaneous same-ID submissions join a reservation and status lookups nev
   expect(a.result).not.toHaveProperty("entry_id");
   expect((await f.call("input_status", p)).result.receipt).toBe(a.result.receipt);
   expect(calls).toBe(1);
+});
+
+test("native submission tells the reporter the user is answering before it invokes native submit", async () => {
+  const order: string[] = [];
+  const f = fixture({ beforeUserSubmit: () => order.push("before") });
+  f.setSubmit(async () => { order.push("submit"); return { status: "accepted" }; });
+  expect((await f.call("submit", submitParams((await f.read()).result))).result.status).toBe("accepted_by_reporter");
+  expect(order).toEqual(["before", "submit"]);
 });
 
 test("unknown native submission is retained without retry while later deliberate inputs remain possible", async () => {

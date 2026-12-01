@@ -2,13 +2,13 @@
 // managed by trailboss; reinstalling or updating the integration overwrites this file.
 // add custom hooks/plugins beside this file instead of editing it.
 // TRAILBOSS_INTEGRATION_ID=omp
-// TRAILBOSS_INTEGRATION_VERSION=19
+// TRAILBOSS_INTEGRATION_VERSION=20
 // @ts-nocheck
 
 import net, { type Server, type Socket } from "node:net";
 import fs from "node:fs";
 import path from "node:path";
-import { createConversationAdapter, endsWithQuestion, lastAssistantText, readRestrictedAppGrant } from "../shared/trailboss-conversation"; // trailboss:inline-shared-conversation
+import { asksForReply, createConversationAdapter, lastAssistantText, readRestrictedAppGrant } from "../shared/trailboss-conversation"; // trailboss:inline-shared-conversation
 
 const HERDR_ENV = process.env.HERDR_ENV;
 const socketPath = process.env.HERDR_SOCKET_PATH;
@@ -325,7 +325,9 @@ type RestartContext = {
 
 export default function (pi) {
   const conversation = createConversationAdapter(() => currentContext, {
-    readGrant: ctx => readRestrictedAppGrant(ctx, `/tmp/trailboss-omp-control-${process.geteuid?.()}`), sendUserMessage: text => pi.sendUserMessage(text)
+    readGrant: ctx => readRestrictedAppGrant(ctx, `/tmp/trailboss-omp-control-${process.geteuid?.()}`), sendUserMessage: text => pi.sendUserMessage(text),
+    // Phone and app submissions carry the user's own words.
+    beforeUserSubmit: () => clearReplyRequest()
   });
   if (!enabled()) {
     return;
@@ -339,8 +341,11 @@ export default function (pi) {
   let explicitBlockedCount = 0;
   let explicitBlockedMessage: string | undefined;
   let waitingCount = 0;
-  // The agent's settled turn ended by asking the user; cleared by their next input.
+  // The agent's settled turn asked the user for a reply; cleared by their next input.
   let questionPending = false;
+  // A pending reply request held through a turn the user did not start, such as a
+  // background worker waking the agent; restored at settle unless the user answers.
+  let replyRequestCarried = false;
   let lastState: AgentState | undefined;
   let lastMessage: string | undefined;
   let idleTimer: ReturnType<typeof setTimeout> | undefined;
@@ -365,12 +370,21 @@ export default function (pi) {
     pi.on(name, (event, ctx) => {
       if (ctx?.hasUI !== true) return;
       captureContext(ctx);
-      if (name === "input" && questionPending) {
-        questionPending = false;
-        publishState();
+      // Extension input (a background worker waking the agent) is not the user's answer.
+      if (name === "input" && (event as { source?: string } | undefined)?.source !== "extension") {
+        clearReplyRequest();
       }
       return conversation.observe(name, event, ctx);
     });
+  }
+
+  // The user answered: OMP emits no input event for text this reporter submits on their behalf.
+  function clearReplyRequest() {
+    replyRequestCarried = false;
+    if (questionPending) {
+      questionPending = false;
+      publishState();
+    }
   }
 
   function removeOwnedSocket() {
@@ -637,7 +651,10 @@ export default function (pi) {
                     outcome = { status: "accepted", reason: "duplicate", turn_id: existing };
                   } else {
                     try {
-                      pi.sendUserMessage(buildChatContent(request));
+                      const content = buildChatContent(request);
+                      // Chat clients submit the user's own words.
+                      clearReplyRequest();
+                      pi.sendUserMessage(content);
                     } catch {
                       reason = "send-failed";
                     }
@@ -837,6 +854,7 @@ export default function (pi) {
     explicitBlockedMessage = undefined;
     waitingCount = 0;
     questionPending = false;
+    replyRequestCarried = false;
   }
 
   function activateWaiting() {
@@ -873,6 +891,8 @@ export default function (pi) {
     }
     // A reload can replace this extension mid-run without emitting another agent_start.
     agentActive = ctx?.isIdle?.() === false;
+    questionPending = false;
+    replyRequestCarried = false;
     publishState(true);
   });
 
@@ -894,6 +914,7 @@ export default function (pi) {
     clearFailureState();
     backgroundAwait = false;
     agentActive = true;
+    replyRequestCarried ||= questionPending;
     questionPending = false;
     publishState();
   });
@@ -959,7 +980,7 @@ export default function (pi) {
         // wait as a distinct waiting state instead of yellow Working.
         agentActive = false;
         backgroundAwait = true;
-        questionPending = endsWithQuestion(lastAssistantText(ctx, event?.messages));
+        settleReplyRequest(ctx, event);
         clearPendingTimers();
         publishState(true);
         return;
@@ -978,9 +999,17 @@ export default function (pi) {
       return;
     }
 
-    questionPending = endsWithQuestion(lastAssistantText(ctx, event?.messages));
+    settleReplyRequest(ctx, event);
     scheduleIdle();
   });
+
+  function settleReplyRequest(ctx: RestartContext | undefined, event: any) {
+    // OMP marks an interrupted turn on its last assistant message, not on agent_end.
+    const messages = Array.isArray(event?.messages) ? event.messages : [];
+    const aborted = lastAssistantMessage(messages)?.stopReason === "aborted";
+    questionPending = replyRequestCarried || (!aborted && asksForReply(lastAssistantText(ctx, event?.messages)));
+    replyRequestCarried = false;
+  }
 
   pi.on("session_shutdown", () => {
     closeControl();

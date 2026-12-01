@@ -44,7 +44,11 @@ const CONVERSATION_POLICIES = {
   expanded: "[Voice format for this request only: more detail is explicitly requested. Do not apply this format to unrelated desktop requests.]\n\n"
 };
 
-/** Projects native entries only. Input receipts never identify assistant replies. */
+/**
+ * Projects native entries only. Input receipts never identify assistant replies.
+ * `restrictedOptions.beforeUserSubmit` runs synchronously just before a submit
+ * hands the user's text to the harness.
+ */
 export function createConversationAdapter(getContext, restrictedOptions) {
   const reporterEpoch = randomUUID();
   const receipts = new Map();
@@ -391,10 +395,14 @@ export function createConversationAdapter(getContext, restrictedOptions) {
           if (reason) outcome = { status: "rejected", reason, invocation: "not_started" };
           else {
             // No await between the actual idle/queue admission check and public send.
+            restrictedOptions.beforeUserSubmit?.();
             await restrictedOptions.sendUserMessage(text);
             outcome = { status: "accepted" };
           }
-        } else outcome = await live.control.submit({ expected_context, context_epoch: p.context_epoch, text });
+        } else {
+          restrictedOptions?.beforeUserSubmit?.();
+          outcome = await live.control.submit({ expected_context, context_epoch: p.context_epoch, text });
+        }
         if (outcome?.status === "accepted") {
           slot.result = { ...slot.result, status: "accepted_by_reporter", receipt: randomUUID(), reply_style: p.reply_style };
           return { status: "conversation", reason: "", result: slot.result };
@@ -467,14 +475,53 @@ export function createConversationAdapter(getContext, restrictedOptions) {
 
 // A trailing reply timestamp ("Nov 18, 2026 2:54:00 PM CST") is not the question.
 const TRAILING_STAMP = /\b\d{4}\b.*\b\d{1,2}:\d{2}|\b\d{1,2}:\d{2}.*\b\d{4}\b/;
+// A date-only stamp line ("Mon Nov 30 2026, CST"): only date words, numbers and a zone.
+const TRAILING_DATE = /^(?:(?:mon|tue|wed|thu|fri|sat|sun)[a-z]*\.?,?\s+)?(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+\d{1,2}(?:st|nd|rd|th)?,?\s+\d{4}(?:,?\s+[a-z]{2,5})?$|^\d{4}-\d{2}-\d{2}(?:,?\s+[a-z]{2,5})?$/iu;
+
+// Sentence openings that directly ask the user for a reply. Matched case-insensitively.
+export const REPLY_REQUEST_PHRASES = [
+  "reply with", "respond with", "answer with",
+  "tell me which", "tell me whether", "tell me if", "tell me what",
+  "let me know which", "let me know whether", "let me know if",
+  "choose between", "choose one", "pick one", "pick a", "pick an",
+  "say which", "confirm whether", "confirm that", "approve or",
+];
+
+function replyLines(text) {
+  const lines = text.split("\n").map(line => line.trim());
+  const isStamp = line => !line.includes("?") && (TRAILING_STAMP.test(line) || TRAILING_DATE.test(line));
+  while (lines.length && (!lines.at(-1) || isStamp(lines.at(-1)))) lines.pop();
+  return lines;
+}
+
+function startsWithReplyRequest(sentence) {
+  const lower = sentence.toLowerCase();
+  return REPLY_REQUEST_PHRASES.some(phrase =>
+    lower.startsWith(phrase) && !/[a-z]/u.test(lower.charAt(phrase.length)));
+}
 
 /** True when an agent's final reply ends by asking the user something. */
 export function endsWithQuestion(text) {
   if (typeof text !== "string") return false;
-  const lines = text.split("\n").map(line => line.trim()).filter(Boolean);
-  while (lines.length && TRAILING_STAMP.test(lines.at(-1)) && !lines.at(-1).includes("?")) lines.pop();
-  const last = (lines.at(-1) ?? "").replace(/[\s*_`)"'\]]+$/u, "");
+  const last = (replyLines(text).at(-1) ?? "").replace(/[\s*_`)"'\]]+$/u, "");
   return last.endsWith("?");
+}
+
+/**
+ * True when an agent's final reply asks the user to answer: it ends with a
+ * question, or a sentence of its last paragraph opens with a reply request.
+ */
+export function asksForReply(text) {
+  if (typeof text !== "string") return false;
+  if (endsWithQuestion(text)) return true;
+  const lines = replyLines(text);
+  // Each line of the last paragraph is read on its own, so a list item or a
+  // closing line after a list is not run into the text before it.
+  return lines.slice(lines.lastIndexOf("") + 1).some(line => line
+    .replace(/[*_`]+/gu, "")
+    .replace(/^\s*(?:>\s*)*(?:(?:[-*+]|\d+[.)])\s+)?(?:next\s*:\s*)?/iu, "")
+    .split(/(?<=[.!?:;])\s+/u)
+    .some(sentence => startsWithReplyRequest(sentence.replace(/^[\s"'(]+/u, ""))));
 }
 
 /** Text of the last assistant message in `messages`, else on the current branch. */

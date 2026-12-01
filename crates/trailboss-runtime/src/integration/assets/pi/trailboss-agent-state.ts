@@ -2,7 +2,7 @@
 // managed by trailboss; reinstalling or updating the integration overwrites this file.
 // add custom hooks/plugins beside this file instead of editing it.
 // TRAILBOSS_INTEGRATION_ID=pi
-// TRAILBOSS_INTEGRATION_VERSION=14
+// TRAILBOSS_INTEGRATION_VERSION=15
 // @ts-nocheck
 
 // Matches the shared conversation module import, which the installer then drops.
@@ -10,7 +10,7 @@ import { createHash, randomUUID } from "node:crypto";
 import fs from "node:fs";
 import net from "node:net";
 import path from "node:path";
-import { createConversationAdapter, endsWithQuestion, lastAssistantText, readRestrictedAppGrant } from "../shared/trailboss-conversation"; // trailboss:inline-shared-conversation
+import { asksForReply, createConversationAdapter, lastAssistantText, readRestrictedAppGrant } from "../shared/trailboss-conversation"; // trailboss:inline-shared-conversation
 
 const HERDR_ENV = process.env.HERDR_ENV;
 const socketPath = process.env.HERDR_SOCKET_PATH;
@@ -190,8 +190,11 @@ export default function (pi) {
   let blockedMessage: string | undefined;
   let busyCount = 0;
   let promptCount = 0;
-  // The agent's settled turn ended by asking the user; cleared by their next input.
+  // The agent's settled turn asked the user for a reply; cleared by their next input.
   let questionPending = false;
+  // A pending reply request held through a turn the user did not start, such as a
+  // background worker waking the agent; restored at settle unless the user answers.
+  let replyRequestCarried = false;
   let lastState: AgentState | undefined;
   let lastMessage: string | undefined;
   let rootSession = false;
@@ -210,6 +213,8 @@ export default function (pi) {
   const conversation = createConversationAdapter(() => (rootSession ? currentContext : undefined), {
     readGrant: (ctx) => readRestrictedAppGrant(ctx, `/tmp/trailboss-pi-control-${process.geteuid?.()}`),
     sendUserMessage: (text) => pi.sendUserMessage(text),
+    // App submissions carry the user's own words, though Pi tags them as extension input.
+    beforeUserSubmit: () => clearReplyRequest(),
   });
   // Well under Core's 3s control step, which also covers the final recheck.
   const SUBAGENT_STATUS_DEADLINE_MS = 1000;
@@ -590,6 +595,8 @@ export default function (pi) {
     await reportSession(event?.reason);
     // A reload can replace this extension mid-run without emitting another agent_start.
     agentActive = ctx?.isIdle?.() === false;
+    questionPending = false;
+    replyRequestCarried = false;
     clearPrompts();
     publishState(true);
   });
@@ -603,6 +610,7 @@ export default function (pi) {
     observeConversation("agent_start", _event, ctx);
     void reportSession();
     agentActive = true;
+    replyRequestCarried ||= questionPending;
     questionPending = false;
     publishState();
   });
@@ -616,7 +624,8 @@ export default function (pi) {
     currentContext = ctx;
     observeConversation("agent_settled", event, ctx);
     agentActive = false;
-    questionPending = event?.aborted !== true && endsWithQuestion(lastAssistantText(ctx));
+    questionPending = replyRequestCarried || (event?.aborted !== true && asksForReply(lastAssistantText(ctx)));
+    replyRequestCarried = false;
     clearPrompts();
     publishState();
   });
@@ -627,12 +636,21 @@ export default function (pi) {
     pi.on(name, (event, ctx) => {
       if (!rootSession) return;
       currentContext = ctx;
-      if (name === "input" && questionPending) {
-        questionPending = false;
-        publishState();
+      // Extension input (a background worker waking the agent) is not the user's answer.
+      if (name === "input" && (event as { source?: string } | undefined)?.source !== "extension") {
+        clearReplyRequest();
       }
       return observeConversation(name, event, ctx);
     });
+  }
+
+  // The user answered, typed in Pi or submitted through this reporter.
+  function clearReplyRequest() {
+    replyRequestCarried = false;
+    if (questionPending) {
+      questionPending = false;
+      publishState();
+    }
   }
 
   pi.on("session_shutdown", () => {
