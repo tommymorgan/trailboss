@@ -46,3 +46,39 @@ test("asksForReply stays false for replies that do not ask the user", () => {
   expect(asksForReply(undefined)).toBe(false);
   expect(asksForReply(42)).toBe(false);
 });
+
+test("asksForReply recognizes a \"Waiting on you\" line anywhere in the reply", () => {
+  const reply = "The CI rerun is running.\n\nState:\n- Waiting on you:\n  - CV (learning):\n    1. Tick box\n- Running: CI.\n\n2026-12-08 13:43:35 CST";
+  expect(asksForReply(reply)).toBe(true);
+  expect(asksForReply("**Waiting on you**\n\nThe PR review.\n\nDone otherwise.")).toBe(true);
+  expect(asksForReply("Built.\n\n* waiting on you: approve the deploy\n\nCI is green.")).toBe(true);
+  expect(asksForReply("Built it, and nothing is waiting on you right now.\n\nCI is green.")).toBe(false);
+  expect(asksForReply("Built.\n\nWaiting on CI before the next step.")).toBe(false);
+});
+
+const ADMIN_RECEIPT_REPLY = "**The admin receipt preview needs one decision from you.** The change passed 47 database tests.\n\n**A. Approve one isolated draft PR preview and the CI change needed to seed two synthetic, canceled receipts?**\n\n1. **Approve (recommended).** After review, open the draft. If this requires new permissions, stop and bring that back to you.\n2. **Keep it local.** Finish review, but leave the PR unopened.\n\nTue Dec 8, 2026, 2:04:50 PM CST";
+
+test("asksForReply recognizes a question followed only by its answer options", () => {
+  expect(asksForReply(ADMIN_RECEIPT_REPLY)).toBe(true);
+  expect(asksForReply([
+    "Two decisions.",
+    "",
+    "**A. Post the draft?**",
+    "1. Post it.",
+    "2. Edit first,",
+    "   then post.",
+    "",
+    "_B. Which branch?_",
+    "",
+    "- `master`",
+    "- `release`",
+    "",
+    "2026-12-08 13:43:35 CST",
+  ].join("\n"))).toBe(true);
+  expect(asksForReply("Ship it?\n\n1. Yes\n2. No\n\nDec 8, 2026 1:56:10 PM CST")).toBe(true);
+});
+
+test("asksForReply ignores a question followed by ordinary prose", () => {
+  expect(asksForReply("Should it ship?\n\nI decided it should. The deploy ran.\n\nTue Dec 8, 2026, 2:04:50 PM CST")).toBe(false);
+  expect(asksForReply("Why did it fail?\n\n1. The cache was stale.\n\nI cleared it and reran CI.")).toBe(false);
+});

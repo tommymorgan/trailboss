@@ -487,11 +487,36 @@ export const REPLY_REQUEST_PHRASES = [
   "say which", "confirm whether", "confirm that", "approve or",
 ];
 
-function replyLines(text) {
-  const lines = text.split("\n").map(line => line.trim());
-  const isStamp = line => !line.includes("?") && (TRAILING_STAMP.test(line) || TRAILING_DATE.test(line));
-  while (lines.length && (!lines.at(-1) || isStamp(lines.at(-1)))) lines.pop();
+const isStamp = line => !line.includes("?") && (TRAILING_STAMP.test(line) || TRAILING_DATE.test(line));
+
+// Lines of the reply without trailing blank and timestamp lines; `trim` false keeps indentation.
+function replyLines(text, trim = true) {
+  const lines = text.split("\n").map(line => trim ? line.trim() : line.trimEnd());
+  while (lines.length && (!lines.at(-1).trim() || isStamp(lines.at(-1).trim()))) lines.pop();
   return lines;
+}
+
+// A status line such as "- **Waiting on you:**" lists what the user still owes.
+const WAITING_ON_YOU = /^(?:>\s*)*(?:(?:[-*+]|\d+[.)])\s+)?[*_`]*waiting on you\b/iu;
+const OPTION_LINE = /^(?:[-*+]|\d+[.)]|[a-z][.)])\s+\S/iu;
+
+// The last question line is followed only by answer options, each possibly
+// wrapped onto indented continuation lines.
+function endsWithQuestionOptions(text) {
+  const lines = replyLines(text, false);
+  const isQuestion = line => line.replace(/[\s*_`]+$/u, "").endsWith("?");
+  let question = -1;
+  for (let i = lines.length - 1; i >= 0; i--) {
+    if (isQuestion(lines[i])) { question = i; break; }
+  }
+  if (question < 0) return false;
+  let options = 0;
+  for (const line of lines.slice(question + 1)) {
+    if (!line.trim()) continue;
+    if (OPTION_LINE.test(line.trim().replace(/^[*_]+(?=\d)/u, ""))) options += 1;
+    else if (!(options > 0 && /^\s/u.test(line))) return false;
+  }
+  return options > 0;
 }
 
 function startsWithReplyRequest(sentence) {
@@ -509,11 +534,13 @@ export function endsWithQuestion(text) {
 
 /**
  * True when an agent's final reply asks the user to answer: it ends with a
- * question, or a sentence of its last paragraph opens with a reply request.
+ * question or a question and its answer options, a line opens with "Waiting
+ * on you", or a sentence of its last paragraph opens with a reply request.
  */
 export function asksForReply(text) {
   if (typeof text !== "string") return false;
-  if (endsWithQuestion(text)) return true;
+  if (endsWithQuestion(text) || endsWithQuestionOptions(text)) return true;
+  if (text.split("\n").some(line => WAITING_ON_YOU.test(line.trim()))) return true;
   const lines = replyLines(text);
   // Each line of the last paragraph is read on its own, so a list item or a
   // closing line after a list is not run into the text before it.

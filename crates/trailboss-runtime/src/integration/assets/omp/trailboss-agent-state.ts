@@ -2,7 +2,7 @@
 // managed by trailboss; reinstalling or updating the integration overwrites this file.
 // add custom hooks/plugins beside this file instead of editing it.
 // TRAILBOSS_INTEGRATION_ID=omp
-// TRAILBOSS_INTEGRATION_VERSION=20
+// TRAILBOSS_INTEGRATION_VERSION=21
 // @ts-nocheck
 
 import net, { type Server, type Socket } from "node:net";
