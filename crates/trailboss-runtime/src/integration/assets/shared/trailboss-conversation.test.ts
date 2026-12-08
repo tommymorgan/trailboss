@@ -70,8 +70,8 @@ test("asksForReply recognizes a question followed only by its answer options", (
     "",
     "_B. Which branch?_",
     "",
-    "- `master`",
-    "- `release`",
+    "a) `master`",
+    "b) `release`",
     "",
     "2026-12-08 13:43:35 CST",
   ].join("\n"))).toBe(true);
@@ -81,4 +81,22 @@ test("asksForReply recognizes a question followed only by its answer options", (
 test("asksForReply ignores a question followed by ordinary prose", () => {
   expect(asksForReply("Should it ship?\n\nI decided it should. The deploy ran.\n\nTue Dec 8, 2026, 2:04:50 PM CST")).toBe(false);
   expect(asksForReply("Why did it fail?\n\n1. The cache was stale.\n\nI cleared it and reran CI.")).toBe(false);
+});
+
+test("asksForReply accepts a \"Waiting on you\" heading and ignores an empty value", () => {
+  expect(asksForReply("Status.\n\n## Waiting on you\n\n- The deploy approval.\n\nCI is green.")).toBe(true);
+  expect(asksForReply("Status.\n\n###### **Waiting on you:** the PR review.\n\nDone.")).toBe(true);
+  expect(asksForReply("State:\n- Waiting on you:\n  - Approve the deploy\n- Running: CI.")).toBe(true);
+  for (const value of ["none", "Nothing.", "n/a", "-", "\u2014", "**None**", "_nothing._"]) {
+    expect(asksForReply(`State:\n- Waiting on you: ${value}\n- Running: CI.`)).toBe(false);
+    expect(asksForReply(`State:\n- **Waiting on you:** ${value}\n- Running: CI.`)).toBe(false);
+  }
+});
+
+test("asksForReply needs at least two numbered or lettered options after a question", () => {
+  expect(asksForReply("Released.\n\n**What changed?**\n\n- Fixed X\n- Added Y")).toBe(false);
+  expect(asksForReply("Ship it?\n\n1. Yes")).toBe(false);
+  expect(asksForReply("Ship it?\n\nA. Yes\nB. No")).toBe(true);
+  expect(asksForReply("Ship it?\n\n1) Yes\n2) No")).toBe(true);
+  expect(asksForReply("Ship it?\n\n1. Yes\n- also tag it\n2. No")).toBe(false);
 });

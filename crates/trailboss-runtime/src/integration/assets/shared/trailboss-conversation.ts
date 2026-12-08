@@ -496,12 +496,21 @@ function replyLines(text, trim = true) {
   return lines;
 }
 
-// A status line such as "- **Waiting on you:**" lists what the user still owes.
-const WAITING_ON_YOU = /^(?:>\s*)*(?:(?:[-*+]|\d+[.)])\s+)?[*_`]*waiting on you\b/iu;
-const OPTION_LINE = /^(?:[-*+]|\d+[.)]|[a-z][.)])\s+\S/iu;
+// A status line such as "- **Waiting on you:**" lists what the user still owes,
+// unless its value says nothing is owed ("Waiting on you: none").
+const WAITING_ON_YOU = /^(?:>\s*)*(?:#{1,6}\s+|(?:[-*+]|\d+[.)])\s+)?[*_`]*waiting on you\b/iu;
+const NOTHING_OWED = /^(?:none|nothing|n\/a|-|\u2014)\.?$/iu;
+const OPTION_LINE = /^(?:\d+|[a-z])[.)]\s+\S/iu;
 
-// The last question line is followed only by answer options, each possibly
-// wrapped onto indented continuation lines.
+function waitingOnYou(line) {
+  const match = WAITING_ON_YOU.exec(line);
+  if (!match) return false;
+  const value = line.slice(match[0].length).replace(/[*_`]+/gu, "").replace(/^\s*:?\s*/u, "").trim();
+  return !NOTHING_OWED.test(value);
+}
+
+// The last question line is followed only by two or more numbered or lettered
+// answer options, each possibly wrapped onto indented continuation lines.
 function endsWithQuestionOptions(text) {
   const lines = replyLines(text, false);
   const isQuestion = line => line.replace(/[\s*_`]+$/u, "").endsWith("?");
@@ -516,7 +525,7 @@ function endsWithQuestionOptions(text) {
     if (OPTION_LINE.test(line.trim().replace(/^[*_]+(?=\d)/u, ""))) options += 1;
     else if (!(options > 0 && /^\s/u.test(line))) return false;
   }
-  return options > 0;
+  return options >= 2;
 }
 
 function startsWithReplyRequest(sentence) {
@@ -540,7 +549,7 @@ export function endsWithQuestion(text) {
 export function asksForReply(text) {
   if (typeof text !== "string") return false;
   if (endsWithQuestion(text) || endsWithQuestionOptions(text)) return true;
-  if (text.split("\n").some(line => WAITING_ON_YOU.test(line.trim()))) return true;
+  if (text.split("\n").some(line => waitingOnYou(line.trim()))) return true;
   const lines = replyLines(text);
   // Each line of the last paragraph is read on its own, so a list item or a
   // closing line after a list is not run into the text before it.
