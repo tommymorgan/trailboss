@@ -466,10 +466,6 @@ impl CursorTrackingBackend {
         }
     }
 
-    fn buffer(&self) -> &ratatui::buffer::Buffer {
-        self.inner.buffer()
-    }
-
     fn rendered_cursor(&self) -> Option<CursorState> {
         self.rendered_cursor.map(|pos| CursorState {
             x: pos.x,
@@ -560,18 +556,22 @@ pub(crate) fn render_tab_surface_virtual(
 
     let backend = CursorTrackingBackend::new(area.width, area.height);
     let mut terminal = ratatui::Terminal::new(backend).expect("TestBackend::new should never fail");
+    let mut buffer = ratatui::buffer::Buffer::empty(area);
     terminal
         .draw(|frame| {
             crate::ui::render_tab_surface(app_state, terminal_runtimes, surface, frame);
+            buffer = rendered_buffer(frame);
         })
         .expect("render to TestBackend should never fail");
 
-    (
-        terminal.backend().buffer().clone(),
-        cursor,
-        hyperlinks,
-        layout,
-    )
+    (buffer, cursor, hyperlinks, layout)
+}
+
+/// The cells a render produced. The backend only receives ratatui's diff, which
+/// never writes the spacer column after a wide grapheme, so reading the backend
+/// would turn that spacer into a default-styled space.
+fn rendered_buffer(frame: &mut ratatui::Frame) -> ratatui::buffer::Buffer {
+    frame.buffer_mut().clone()
 }
 
 /// Renders one server-owned terminal directly for `terminal attach` clients.
@@ -583,13 +583,14 @@ pub(crate) fn render_terminal_virtual(
     let backend = CursorTrackingBackend::new(area.width, area.height);
     let mut terminal = ratatui::Terminal::new(backend).expect("TestBackend::new should never fail");
 
+    let mut buffer = ratatui::buffer::Buffer::empty(area);
     terminal
         .draw(|frame| {
             runtime.render(frame, area, true);
+            buffer = rendered_buffer(frame);
         })
         .expect("render to TestBackend should never fail");
 
-    let buffer = terminal.backend().buffer().clone();
     let cursor = (!suppress_cursor)
         .then(|| runtime.cursor_state(area, true))
         .flatten()
@@ -636,6 +637,26 @@ mod tests {
             })),
             graphics: crate::protocol::SurfaceGraphicsScene::default(),
         }
+    }
+
+    #[tokio::test]
+    async fn virtual_render_keeps_the_spacer_cell_after_a_wide_grapheme() {
+        // The pane renderer marks a wide grapheme's second column with an empty
+        // symbol. Ratatui's backend diff never writes that column, so a frame
+        // read back from the backend would carry a default-styled space there,
+        // and host terminals erase the grapheme when a client paints it.
+        let runtime = crate::terminal::TerminalRuntime::test_with_scrollback_bytes(
+            8,
+            1,
+            4096,
+            "\x1b[38;5;250m\u{1f534}x".as_bytes(),
+        );
+        let (buffer, _) = render_terminal_virtual(&runtime, Rect::new(0, 0, 8, 1));
+        let frame = FrameData::from_ratatui_buffer(&buffer, None);
+        assert_eq!(frame.cells[0].symbol, "\u{1f534}");
+        assert_eq!(frame.cells[1].symbol, "", "spacer after the wide grapheme");
+        assert_eq!(frame.cells[1].fg, frame.cells[0].fg);
+        assert_eq!(frame.cells[2].symbol, "x");
     }
 
     #[test]

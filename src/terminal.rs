@@ -989,9 +989,18 @@ impl FrameRenderer {
         for retained in self.chrome.iter_mut().skip(chrome_count) {
             retained.rect = None;
         }
+        // Columns still covered by the previous cell's wide grapheme. Writing any
+        // glyph there makes the host terminal erase that grapheme.
+        let mut covered = 0usize;
         for (index, paint) in self.paint[..size].iter().enumerate() {
+            if index % usize::from(rect.width) == 0 {
+                covered = 0;
+            }
             let cell = match paint {
-                Paint::Chrome => continue,
+                Paint::Chrome => {
+                    covered = 0;
+                    continue;
+                }
                 Paint::Surface(index) => {
                     &surface.expect("surface paint requires a surface").cells[*index]
                 }
@@ -1003,6 +1012,13 @@ impl FrameRenderer {
                 _ => None,
             };
             let retained = &mut self.cells[index];
+            if covered > 0 {
+                covered -= 1;
+                // The host state here is the grapheme's second half; repaint once uncovered.
+                retained.valid = false;
+                continue;
+            }
+            covered = unicode_width::UnicodeWidthStr::width(cell.symbol.as_str()).saturating_sub(1);
             let same_link = same_hyperlink(retained.hyperlink.as_ref(), hyperlink);
             if retained.valid
                 && retained.symbol == cell.symbol

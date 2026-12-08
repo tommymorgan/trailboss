@@ -638,6 +638,50 @@ fn style_only_updates_restore_exact_pane_styles_and_cursor_visibility() {
 }
 
 #[test]
+fn a_cell_after_a_wide_grapheme_never_overwrites_it() {
+    let mut core = Core::default();
+    core.has_pane = true;
+    let declarations = composition(serde_json::json!({"type":"surface"}));
+    let mut renderer = terminal::FrameRenderer::default();
+    let mut bytes = Vec::new();
+    let mut screen = ghostty_vt::Terminal::new(8, 2, 0).unwrap();
+    for text in ["ABCD", "ABCD"] {
+        let mut pane = surface(text);
+        if bytes.is_empty() {
+            renderer
+                .draw_frame(
+                    &mut bytes,
+                    Some(&pane),
+                    &declarations,
+                    &core,
+                    Rect::viewport(8, 2),
+                )
+                .unwrap();
+            screen.write(&bytes);
+            continue;
+        }
+        // A wide grapheme whose second column arrives as a plain space, as an
+        // older server sends it; painting that space would erase the glyph.
+        pane.cells[1].symbol = "\u{1f534}".into();
+        pane.cells[2].symbol = " ".into();
+        bytes.clear();
+        renderer
+            .draw_frame(
+                &mut bytes,
+                Some(&pane),
+                &declarations,
+                &core,
+                Rect::viewport(8, 2),
+            )
+            .unwrap();
+        screen.write(&bytes);
+    }
+    let rows = screen.screen_text_rows().unwrap();
+    assert_eq!(rows[0].cells[1].graphemes, vec![0x1f534]);
+    assert_eq!(rows[0].cells[3].graphemes, vec![68]);
+}
+
+#[test]
 fn wide_cells_and_geometry_redraws_remove_the_previous_layout() {
     let core = Core::default();
     let declarations = composition(serde_json::json!({"type":"surface"}));
