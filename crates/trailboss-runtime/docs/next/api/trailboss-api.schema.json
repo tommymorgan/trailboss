@@ -1591,6 +1591,17 @@
           ],
           "type": "object"
         },
+        "AgentReplyAnsweredParams": {
+          "properties": {
+            "target": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "target"
+          ],
+          "type": "object"
+        },
         "AgentSendKeysParams": {
           "properties": {
             "keys": {
@@ -6035,6 +6046,22 @@
         {
           "properties": {
             "method": {
+              "const": "agent.reply_answered",
+              "type": "string"
+            },
+            "params": {
+              "$ref": "#/schemas/request/$defs/AgentReplyAnsweredParams"
+            }
+          },
+          "required": [
+            "method",
+            "params"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "method": {
               "const": "agent.conversation.read",
               "type": "string"
             },
@@ -7488,6 +7515,22 @@
             "source",
             "source_kind",
             "local_override_shadowing_remote"
+          ],
+          "type": "object"
+        },
+        "AgentReplyAnsweredResult": {
+          "description": "`cleared` is false when the agent had no pending reply request.",
+          "properties": {
+            "cleared": {
+              "type": "boolean"
+            },
+            "target": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "target",
+            "cleared"
           ],
           "type": "object"
         },
@@ -10951,6 +10994,22 @@
                 },
                 "type": {
                   "const": "agent_turn_aborted",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "type",
+                "result"
+              ],
+              "type": "object"
+            },
+            {
+              "properties": {
+                "result": {
+                  "$ref": "#/schemas/success_response/$defs/AgentReplyAnsweredResult"
+                },
+                "type": {
+                  "const": "agent_reply_answered",
                   "type": "string"
                 }
               },

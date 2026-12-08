@@ -407,6 +407,18 @@ pub struct AgentTurnAbortResult {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct AgentReplyAnsweredParams {
+    pub target: String,
+}
+
+/// `cleared` is false when the agent had no pending reply request.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct AgentReplyAnsweredResult {
+    pub target: String,
+    pub cleared: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct AgentShutdownParams {
     pub target: String,
 }

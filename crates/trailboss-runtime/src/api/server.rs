@@ -842,6 +842,7 @@ pub(crate) fn api_method_name(method: &Method) -> &'static str {
         Method::AgentPrompt(_) => "agent.prompt",
         Method::AgentChatSubmit(_) => "agent.chat_submit",
         Method::AgentTurnAbort(_) => "agent.turn_abort",
+        Method::AgentReplyAnswered(_) => "agent.reply_answered",
         Method::AgentConversationRead(_) => "agent.conversation.read",
         Method::AgentConversationSubmit(_) => "agent.conversation.submit",
         Method::AgentConversationInputStatus(_) => "agent.conversation.input_status",

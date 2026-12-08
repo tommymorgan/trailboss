@@ -32,6 +32,12 @@ asking a public project to adopt my workflow:
 - **Structured control socket** — drive running agents programmatically:
   `chat_submit` (text, images, files), `turn_abort`, `agent.shutdown`, with
   idempotency, attachment validation, and typed rejections.
+- **Relayed answers.** `trailboss agent answered <target>` lets a coordinator
+  that relayed the user's answer clear a Pi agent's violet reply request. It
+  refuses a dialog or approval wait (exit 1, `dialog_wait`), since only the user
+  answers those in the tab, and refuses non-Pi agents
+  (`reply_answer_unsupported`), whose reply requests clear on the user's next
+  input.
 - **Remote attach** — connect from a laptop to the same core session over SSH,
   with live handoffs that swap the server binary without dropping clients or
   agents.

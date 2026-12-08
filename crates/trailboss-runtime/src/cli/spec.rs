@@ -382,6 +382,11 @@ fn agent_command() -> Command {
                 ),
         )
         .subcommand(id_command("focus", "target", "Focus an agent"))
+        .subcommand(id_command(
+            "answered",
+            "target",
+            "Mark a Pi agent's reply request answered after relaying the user's answer; refuses dialog waits",
+        ))
         .subcommand(
             Command::new("wait")
                 .about("Wait until an agent reaches one of the requested states")

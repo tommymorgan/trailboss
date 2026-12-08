@@ -2,8 +2,9 @@ use std::time::{Duration, Instant};
 
 use crate::api::schema::{
     AgentPromptParams, AgentPromptWaitOptions, AgentReadParams, AgentRenameParams,
-    AgentSendKeysParams, AgentStartParams, AgentTarget, AgentWaitParams, EmptyParams, ErrorBody,
-    ErrorResponse, Method, PaneProcessInfoParams, PaneTarget, ReadFormat, ReadSource, Request,
+    AgentReplyAnsweredParams, AgentSendKeysParams, AgentStartParams, AgentTarget, AgentWaitParams,
+    EmptyParams, ErrorBody, ErrorResponse, Method, PaneProcessInfoParams, PaneTarget, ReadFormat,
+    ReadSource, Request,
 };
 
 const AGENT_START_POLL_INTERVAL: Duration = Duration::from_millis(100);
@@ -24,6 +25,7 @@ pub(super) fn run_agent_command(args: &[String]) -> std::io::Result<i32> {
         "prompt" => agent_prompt(&args[1..]),
         "rename" => agent_rename(&args[1..]),
         "focus" => agent_focus(&args[1..]),
+        "answered" => agent_answered(&args[1..]),
         "wait" => agent_wait(&args[1..]),
         "attach" => agent_attach(&args[1..]),
         "start" => agent_start(&args[1..]),
@@ -534,6 +536,22 @@ fn agent_focus(args: &[String]) -> std::io::Result<i32> {
     })?)
 }
 
+/// Marks a reply request as answered after another agent relayed Tommy's
+/// answer. Exits nonzero, leaving the tab waiting, when a dialog is open.
+fn agent_answered(args: &[String]) -> std::io::Result<i32> {
+    let [target] = args else {
+        eprintln!("usage: trailboss agent answered <target>");
+        return Ok(2);
+    };
+
+    super::print_response(&super::send_request(&Request {
+        id: "cli:agent:answered".into(),
+        method: Method::AgentReplyAnswered(AgentReplyAnsweredParams {
+            target: target.clone(),
+        }),
+    })?)
+}
+
 fn agent_attach(args: &[String]) -> std::io::Result<i32> {
     let (target, takeover) = match super::parse_attach_target(
         args,
@@ -996,6 +1014,7 @@ fn print_agent_help() {
     );
     eprintln!("  trailboss agent rename <target> <name>|--clear");
     eprintln!("  trailboss agent focus <target>");
+    eprintln!("  trailboss agent answered <target>   (Pi: mark a relayed reply request answered; refuses dialog waits)");
     eprintln!("  trailboss agent wait <target> [--until STATUS]... [--timeout MS]");
     eprintln!("  trailboss agent attach <target> [--takeover]");
     eprintln!(

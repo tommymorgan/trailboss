@@ -2070,6 +2070,56 @@ function piControlRequest(request: Record<string, unknown>): Promise<unknown> {
   return promise;
 }
 
+// A coordinator relays Tommy's answer: Core clears only the reply request.
+test("Pi reply-answered control clears a reply request but refuses a dialog wait", async () => {
+  const { handlers, state, context, requests } = await startPiRestartHarness();
+  let reply = "";
+  context.sessionManager.getBranch = () =>
+    [{ type: "message", message: { role: "assistant", content: [{ type: "text", text: reply }] } }];
+  const reports = () => requests
+    .filter((request) => isRecord(request) && request.method === "pane.report_agent")
+    .map((request) => [requestState(request), (request as { params: { message?: string } }).params.message]);
+  const waitForReport = (expected: unknown[]) =>
+    waitFor(() => JSON.stringify(reports().at(-1)) === JSON.stringify(expected));
+  const turn = async (text: string) => {
+    state.idle = false;
+    handlers.get("agent_start")?.({}, context);
+    await waitForReport(["working", undefined]);
+    reply = text;
+    state.idle = true;
+    handlers.get("agent_settled")?.({}, context);
+  };
+  const answered = () => piControlRequest({ ...piRequest, operation: "reply-answered" });
+
+  await turn("Pick one: A or B.");
+  await waitForReport(["waiting", "question"]);
+  expect(await answered()).toEqual({ status: "accepted", reason: "cleared" });
+  await waitForReport(["idle", undefined]);
+  expect(await answered()).toEqual({ status: "accepted", reason: "" });
+
+  // The cleared request is not carried into the next turn a worker starts.
+  await turn("Pick one: A or B.");
+  await waitForReport(["waiting", "question"]);
+  state.idle = false;
+  handlers.get("agent_start")?.({}, context);
+  await waitForReport(["working", undefined]);
+  expect(await answered()).toEqual({ status: "accepted", reason: "cleared" });
+  reply = "The worker finished.";
+  state.idle = true;
+  handlers.get("agent_settled")?.({}, context);
+  await waitForReport(["idle", undefined]);
+
+  // A dialog stays with Tommy, and so does the reply request behind it.
+  await turn("Pick one: A or B.");
+  await waitForReport(["waiting", "question"]);
+  handlers.get("ui_prompt_start")?.({ kind: "confirm" }, context);
+  await waitForReport(["waiting", "prompt"]);
+  expect(await answered()).toEqual({ status: "skipped", reason: "dialog-wait" });
+  expect(reports().at(-1)).toEqual(["waiting", "prompt"]);
+  handlers.get("ui_prompt_end")?.({ kind: "confirm" }, context);
+  await waitForReport(["waiting", "question"]);
+});
+
 // PRI-01 Idle Pi restarts into its exact session in the same shell.
 test("Pi v11 reporter returns its own launch and restarts an idle session once", async () => {
   const { state } = await startPiRestartHarness();

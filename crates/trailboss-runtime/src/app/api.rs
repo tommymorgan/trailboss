@@ -1269,11 +1269,12 @@ impl App {
             | Method::AgentConversationAbort(_)
             | Method::AgentChatSubmit(_)
             | Method::AgentTurnAbort(_)
+            | Method::AgentReplyAnswered(_)
             | Method::AgentShutdown(_) => {
                 return responses::encode_error(
                     request.id,
                     "invalid_request",
-                    "agent.chat_submit, agent.turn_abort and agent.shutdown are handled asynchronously by the app runtime",
+                    "agent.chat_submit, agent.turn_abort, agent.reply_answered and agent.shutdown are handled asynchronously by the app runtime",
                 );
             }
             Method::AgentWait(_) => {

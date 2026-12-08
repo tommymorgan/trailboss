@@ -2,7 +2,7 @@
 // managed by trailboss; reinstalling or updating the integration overwrites this file.
 // add custom hooks/plugins beside this file instead of editing it.
 // TRAILBOSS_INTEGRATION_ID=pi
-// TRAILBOSS_INTEGRATION_VERSION=16
+// TRAILBOSS_INTEGRATION_VERSION=17
 // @ts-nocheck
 
 // Matches the shared conversation module import, which the installer then drops.
@@ -337,6 +337,15 @@ export default function (pi) {
         result: { argv: [...process.argv], exec_path: process.execPath },
       };
     }
+    if (request?.operation === "reply-answered") {
+      const reason = baseSkipReason(request, "reply-answered");
+      if (reason) return { status: "skipped", reason };
+      // Dialogs and approvals need Tommy in the tab, not a relayed answer.
+      if (promptCount > 0 || blockedCount > 0) return { status: "skipped", reason: "dialog-wait" };
+      const pending = questionPending || replyRequestCarried;
+      clearReplyRequest();
+      return { status: "accepted", reason: pending ? "cleared" : "" };
+    }
     const reason = restartSkipReason(request);
     return reason ? { status: "skipped", reason } : "restart";
   }
@@ -644,7 +653,8 @@ export default function (pi) {
     });
   }
 
-  // The user answered, typed in Pi or submitted through this reporter.
+  // The user answered: typed in Pi, submitted through this reporter, or relayed
+  // by another agent through the reply-answered control operation.
   function clearReplyRequest() {
     replyRequestCarried = false;
     if (questionPending) {

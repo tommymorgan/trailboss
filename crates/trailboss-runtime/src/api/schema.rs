@@ -153,6 +153,8 @@ pub enum Method {
     AgentChatSubmit(AgentChatSubmitParams),
     #[serde(rename = "agent.turn_abort")]
     AgentTurnAbort(AgentTurnAbortParams),
+    #[serde(rename = "agent.reply_answered")]
+    AgentReplyAnswered(AgentReplyAnsweredParams),
     #[serde(rename = "agent.conversation.read")]
     AgentConversationRead(AgentConversationReadParams),
     #[serde(rename = "agent.conversation.submit")]

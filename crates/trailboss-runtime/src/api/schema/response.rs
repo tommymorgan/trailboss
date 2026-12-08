@@ -132,6 +132,9 @@ pub enum ResponseResult {
     AgentTurnAborted {
         result: super::agents::AgentTurnAbortResult,
     },
+    AgentReplyAnswered {
+        result: super::agents::AgentReplyAnsweredResult,
+    },
     /// Versioned reporter-native conversation payload (contract_version = 1).
     AgentConversation {
         result: super::agents::ConversationResult,

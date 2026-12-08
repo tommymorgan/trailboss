@@ -142,6 +142,10 @@ impl App {
             self.start_agent_turn_abort(request.id, respond_to, params.clone());
             return true;
         }
+        if let crate::api::schema::Method::AgentReplyAnswered(params) = &request.method {
+            self.start_agent_reply_answered(request.id, respond_to, params.clone());
+            return true;
+        }
         if let crate::api::schema::Method::AgentShutdown(params) = &request.method {
             self.start_agent_shutdown(request.id, respond_to, params.clone());
             return true;
@@ -568,6 +572,96 @@ mod tests {
         start_deferred_agent_prompt(app, id, params)
             .recv_timeout(Duration::from_secs(1))
             .expect("agent prompt responds after submission")
+    }
+
+    fn run_reply_answered(app: &mut App, target: &str) -> crate::api::schema::ErrorResponse {
+        let (respond_to, response_rx) = std::sync::mpsc::channel();
+        assert!(app.handle_deferred_agent_api_request(
+            crate::api::schema::Request {
+                id: "answered".into(),
+                method: crate::api::schema::Method::AgentReplyAnswered(
+                    crate::api::schema::AgentReplyAnsweredParams {
+                        target: target.into(),
+                    },
+                ),
+            },
+            respond_to,
+        ));
+        let response = response_rx
+            .recv_timeout(Duration::from_secs(1))
+            .expect("reply_answered responds");
+        serde_json::from_str(&response).unwrap()
+    }
+
+    /// A Pi pane whose screen shows a wait. Hook reports for Pi need a live
+    /// process to take authority, so the wait here has no reported reason.
+    fn report_pi_waiting(app: &mut App, state: AgentState, message: Option<&str>) {
+        let pane_id = app.state.workspaces[0].tabs[0].root_pane;
+        let terminal_id = app.state.workspaces[0].tabs[0].panes[&pane_id]
+            .attached_terminal_id
+            .clone();
+        let terminal = app.state.terminals.get_mut(&terminal_id).unwrap();
+        terminal.set_agent_name("reviewer".into());
+        terminal.set_detected_state(Some(Agent::Pi), state);
+        let pane_public = app.public_pane_id(0, pane_id).unwrap();
+        let report = app.handle_pane_report_agent(
+            "report".into(),
+            crate::api::schema::PaneReportAgentParams {
+                pane_id: pane_public,
+                source: "herdr:pi".into(),
+                agent: "pi".into(),
+                state: crate::api::schema::PaneAgentState::Waiting,
+                message: message.map(str::to_owned),
+                seq: Some(1),
+                agent_session_id: Some("01a0".into()),
+                agent_session_path: None,
+                resume_argv: None,
+            },
+        );
+        assert!(report.contains("\"ok\""), "{report}");
+    }
+
+    #[test]
+    fn reply_answered_reports_an_unknown_target() {
+        let mut app = app_with_agent();
+        assert_eq!(
+            run_reply_answered(&mut app, "missing").error.code,
+            "agent_not_found"
+        );
+    }
+
+    #[test]
+    fn reply_answered_refuses_a_pi_dialog_wait_and_leaves_it_waiting() {
+        let mut app = app_with_agent();
+        report_pi_waiting(&mut app, AgentState::Waiting, Some("prompt"));
+        let error = run_reply_answered(&mut app, "reviewer");
+        assert_eq!(error.error.code, "dialog_wait");
+        assert_eq!(
+            error.error.message,
+            "waiting on a dialog; Tommy must answer it in the tab"
+        );
+        let pane_id = app.state.workspaces[0].tabs[0].root_pane;
+        assert_eq!(
+            app.pane_metadata(0, pane_id).unwrap().agent_status,
+            AgentStatus::Waiting
+        );
+    }
+
+    #[test]
+    fn reply_answered_passes_a_pi_agent_outside_a_dialog_to_the_reporter() {
+        let mut app = app_with_agent();
+        report_pi_waiting(&mut app, AgentState::Working, Some("question"));
+        // A Pi agent outside a dialog wait gets past Core's gate; the test pane
+        // has no live Pi process, so the request stops at the reporter connection.
+        let error = run_reply_answered(&mut app, "reviewer");
+        assert!(
+            matches!(
+                error.error.code.as_str(),
+                "structured_unavailable" | "control_unavailable"
+            ),
+            "{:?}",
+            error.error
+        );
     }
 
     #[cfg(windows)]

@@ -5,8 +5,9 @@ use std::sync::mpsc::Sender;
 use std::time::Duration;
 
 use crate::api::schema::{
-    AgentChatSubmitParams, AgentChatSubmitResult, AgentShutdownParams, AgentShutdownResult,
-    AgentTurnAbortParams, AgentTurnAbortResult, ResponseResult,
+    AgentChatSubmitParams, AgentChatSubmitResult, AgentReplyAnsweredParams,
+    AgentReplyAnsweredResult, AgentShutdownParams, AgentShutdownResult, AgentStatus,
+    AgentTurnAbortParams, AgentTurnAbortResult, ResponseResult, WaitingFor,
 };
 
 use super::responses::{encode_error, encode_error_body, encode_success};
@@ -135,6 +136,48 @@ impl App {
         });
         if spawned.is_err() {
             tracing::error!("failed to spawn trailboss-agent-abort thread");
+        }
+    }
+
+    /// Marks a Pi agent's reply request as answered for a coordinator that
+    /// relayed Tommy's answer. Dialog and approval waits stay with Tommy.
+    pub(super) fn start_agent_reply_answered(
+        &mut self,
+        id: String,
+        respond_to: Sender<String>,
+        params: AgentReplyAnsweredParams,
+    ) {
+        self.reconcile_managed_agent_target(&params.target);
+        let agent = match self.agent_info_for_target(&params.target) {
+            Ok(agent) => agent,
+            Err(err) => {
+                let body = self.agent_target_error_body(err);
+                return drop(respond_to.send(encode_error_body(id, body)));
+            }
+        };
+        let waiting_for = self
+            .resolve_terminal_target(&agent.terminal_id)
+            .ok()
+            .and_then(|resolved| self.pane_metadata(resolved.ws_idx, resolved.pane_id))
+            .and_then(|pane| pane.waiting_for);
+        if let Err((code, message)) =
+            reply_answer_admission(agent.agent.as_deref(), agent.agent_status, waiting_for)
+        {
+            return drop(respond_to.send(encode_error(id, code, message)));
+        }
+        let check = match self.control_check(&id, &params.target) {
+            Ok(check) => check,
+            Err(response) => return drop(respond_to.send(response)),
+        };
+        let spawned = crate::thread_spawn::spawn_named("trailboss-agent-answered", move || {
+            let response = match reply_answered_roundtrip(&check) {
+                Ok(result) => encode_success(id, ResponseResult::AgentReplyAnswered { result }),
+                Err((code, message)) => encode_error(id, &code, message),
+            };
+            let _ = respond_to.send(response);
+        });
+        if spawned.is_err() {
+            tracing::error!("failed to spawn trailboss-agent-answered thread");
         }
     }
 
@@ -404,6 +447,69 @@ fn turn_abort_roundtrip(check: &ControlCheck) -> Result<AgentTurnAbortResult, (S
     }
 }
 
+const DIALOG_WAIT_MESSAGE: &str = "waiting on a dialog; Tommy must answer it in the tab";
+
+/// Core-side gate for `agent.reply_answered`. A waiting report without the
+/// question or background reason is a dialog or approval prompt, which only
+/// Tommy may answer. Only the Pi reporter can clear its reply request.
+fn reply_answer_admission(
+    agent: Option<&str>,
+    status: AgentStatus,
+    waiting_for: Option<WaitingFor>,
+) -> Result<(), (&'static str, String)> {
+    let dialog_wait = status == AgentStatus::Blocked
+        || (status == AgentStatus::Waiting
+            && !matches!(
+                waiting_for,
+                Some(WaitingFor::Question | WaitingFor::Background)
+            ));
+    if dialog_wait {
+        return Err(("dialog_wait", DIALOG_WAIT_MESSAGE.to_owned()));
+    }
+    if agent != Some("pi") {
+        return Err((
+            "reply_answer_unsupported",
+            format!(
+                "only Pi reporters accept a relayed answer; {} clears its reply request on the user's next input",
+                agent.unwrap_or("this agent")
+            ),
+        ));
+    }
+    Ok(())
+}
+
+fn reply_answered_roundtrip(
+    check: &ControlCheck,
+) -> Result<AgentReplyAnsweredResult, (String, String)> {
+    let target =
+        prepare_control_target(check.shell_pid, &check.session_path).map_err(control_error)?;
+    let request = serde_json::json!({
+        "operation": "reply-answered",
+        "pid": target.agent.pid,
+        "pane_id": target.pane_identity,
+        "session_path": check.session_path,
+    });
+    let reply = control_roundtrip(&target, request, CHAT_FRAME_LIMIT, CONTROL_TIMEOUT)
+        .map_err(control_error)?;
+    reply_answered_from_reply(check, &reply)
+}
+
+/// The reporter rechecks the dialog gate against its live prompt state, so a
+/// dialog opened after Core's check is still refused.
+fn reply_answered_from_reply(
+    check: &ControlCheck,
+    reply: &ControlReply,
+) -> Result<AgentReplyAnsweredResult, (String, String)> {
+    match (reply.status.as_str(), reply.reason.as_str()) {
+        ("accepted", reason) => Ok(AgentReplyAnsweredResult {
+            target: check.target.clone(),
+            cleared: reason == "cleared",
+        }),
+        ("skipped", "dialog-wait") => Err(("dialog_wait".into(), DIALOG_WAIT_MESSAGE.into())),
+        _ => Err(skip_error(reply)),
+    }
+}
+
 /// Maps transport/preparation failures onto stable error codes. Missing or
 /// unreachable control sockets mean the installed reporter cannot do
 /// structured chat (v11 has no socket; v12 has restart only).
@@ -644,6 +750,58 @@ mod tests {
         assert!(!fresh.deduplicated);
 
         assert!(chat_result_from_reply(&check(), &reply("accepted", "", None)).is_err());
+    }
+
+    #[test]
+    fn reply_answered_clears_a_reply_request_and_reports_when_none_was_pending() {
+        let cleared = reply_answered_from_reply(&check(), &reply("accepted", "cleared", None))
+            .expect("accepted reply maps to a result");
+        assert!(cleared.cleared);
+        let nothing_pending = reply_answered_from_reply(&check(), &reply("accepted", "", None))
+            .expect("accepted reply maps to a result");
+        assert!(!nothing_pending.cleared);
+        assert_eq!(
+            reply_answer_admission(Some("pi"), AgentStatus::Waiting, Some(WaitingFor::Question)),
+            Ok(())
+        );
+        assert_eq!(
+            reply_answer_admission(Some("pi"), AgentStatus::Working, None),
+            Ok(())
+        );
+    }
+
+    #[test]
+    fn reply_answered_refuses_a_dialog_wait() {
+        for (status, waiting_for) in [
+            (AgentStatus::Waiting, None),
+            (AgentStatus::Waiting, Some(WaitingFor::Unknown)),
+            (AgentStatus::Blocked, None),
+        ] {
+            let (code, message) =
+                reply_answer_admission(Some("pi"), status, waiting_for).unwrap_err();
+            assert_eq!(code, "dialog_wait");
+            assert_eq!(message, DIALOG_WAIT_MESSAGE);
+        }
+        let (code, message) =
+            reply_answered_from_reply(&check(), &reply("skipped", "dialog-wait", None))
+                .unwrap_err();
+        assert_eq!(code, "dialog_wait");
+        assert_eq!(message, DIALOG_WAIT_MESSAGE);
+    }
+
+    #[test]
+    fn reply_answered_refuses_non_pi_agents() {
+        let (code, _) = reply_answer_admission(
+            Some("claude"),
+            AgentStatus::Waiting,
+            Some(WaitingFor::Question),
+        )
+        .unwrap_err();
+        assert_eq!(code, "reply_answer_unsupported");
+        // A dialog wait is reported as such whatever the agent.
+        let (code, _) =
+            reply_answer_admission(Some("claude"), AgentStatus::Waiting, None).unwrap_err();
+        assert_eq!(code, "dialog_wait");
     }
 
     #[test]
