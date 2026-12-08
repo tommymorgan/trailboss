@@ -41,7 +41,7 @@ export const Entity = z.object({
   position: z.number().int().nonnegative(),
   focused: z.boolean(),
   agentStatus: z.string(),
-  // The wait reason ("question" or "background") when Core reports one.
+  // The wait reason ("question", "background" or "monitor") when Core reports one.
   waitingFor: z.string().nullable().optional(),
   agent: z.string().nullable(),
   cwd: z.string().nullable(),

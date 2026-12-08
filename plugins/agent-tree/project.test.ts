@@ -352,3 +352,96 @@ test('a background wait is a blue dot and a wait that needs the user is a violet
   expect(header?.children).toContainEqual({ type: 'label', text: '● ', role: 'status-waiting' })
   expect(header?.children).toContainEqual({ type: 'label', text: '● ', role: 'status-background' })
 })
+
+test('a condition-monitor-only wait is a blue ring and background work in the same tab wins', () => {
+  const pane = (tab_id: string, id: string, waiting_for: string) => ({
+    workspace_id: 'w',
+    tab_id,
+    pane_id: `${tab_id}-${id}`,
+    focused: false,
+    agent_status: 'waiting',
+    waiting_for,
+  })
+  const tab = (tab_id: string) => ({
+    workspace_id: 'w',
+    tab_id,
+    label: tab_id,
+    number: 1,
+    focused: false,
+    agent_status: 'waiting',
+  })
+  const tree = projectTree(
+    snapshotRows({
+      type: 'session_snapshot',
+      snapshot: {
+        workspaces: [
+          { workspace_id: 'w', label: 'Space', number: 1, focused: false, agent_status: 'waiting' },
+        ],
+        tabs: [tab('monitor'), tab('both'), tab('asks')],
+        panes: [
+          pane('monitor', 'a', 'monitor'),
+          pane('both', 'a', 'monitor'),
+          pane('both', 'b', 'background'),
+          pane('asks', 'a', 'monitor'),
+          pane('asks', 'b', 'question'),
+        ],
+      },
+    }),
+    new Set(),
+  )
+  const row = (id: string) => tree.children.find((row) => row.context?.tab_id === id)
+  expect(row('monitor')?.children[0]).toEqual({
+    type: 'label',
+    text: '○',
+    role: 'status-background',
+  })
+  expect(row('both')?.children[0]).toEqual({
+    type: 'label',
+    text: '●',
+    role: 'status-background',
+  })
+  expect(row('asks')?.children[0]).toEqual({ type: 'label', text: '●', role: 'status-waiting' })
+  const header = tree.children.find((row) => row.action === 'open-workspace')
+  expect(header?.children.filter((child) => child.type === 'label').slice(1)).toEqual([
+    { type: 'label', text: '○ ', role: 'status-background' },
+    { type: 'label', text: '● ', role: 'status-background' },
+    { type: 'label', text: '● ', role: 'status-waiting' },
+  ])
+})
+
+test('a space whose only wait is a condition monitor shows a blue ring, not the idle ring', () => {
+  const tree = projectTree(
+    snapshotRows({
+      type: 'session_snapshot',
+      snapshot: {
+        workspaces: [
+          { workspace_id: 'w', label: 'Space', number: 1, focused: false, agent_status: 'waiting' },
+        ],
+        tabs: [
+          {
+            workspace_id: 'w',
+            tab_id: 't',
+            label: 't',
+            number: 1,
+            focused: false,
+            agent_status: 'waiting',
+          },
+        ],
+        panes: [
+          {
+            workspace_id: 'w',
+            tab_id: 't',
+            pane_id: 'p',
+            focused: false,
+            agent_status: 'waiting',
+            waiting_for: 'monitor',
+          },
+        ],
+      },
+    }),
+    new Set(),
+  )
+  const header = tree.children.find((row) => row.action === 'open-workspace')
+  expect(header?.children).toContainEqual({ type: 'label', text: '○ ', role: 'status-background' })
+  expect(header?.children).not.toContainEqual({ type: 'label', text: '○ ', role: 'status-idle' })
+})

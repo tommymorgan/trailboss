@@ -89,3 +89,23 @@ Feature: Agent-tree declarations
     Given a tab "probe" waiting with message "question"
     When the sidebar is rendered
     Then no status position in the sidebar shows "?"
+
+  Scenario: MonitorOnlyWaitIsABlueRing
+    Given a tab "watch" waiting with message "awaiting condition monitor"
+    When the sidebar is rendered
+    Then the "watch" row starts with a one-cell "○" in blue
+    And the "work" header shows one blue "○"
+
+  Scenario: BackgroundWorkWinsOverAMonitorInOneTab
+    Given a tab "split" with two panes
+    And one pane is waiting with message "awaiting condition monitor"
+    And the other pane is waiting with message "awaiting background work"
+    When the sidebar is rendered
+    Then the "split" row starts with "●" in blue
+
+  Scenario: SpaceHeaderShowsAMonitorRingBesideOtherDots
+    Given a space "work" with a tab waiting with message "awaiting condition monitor"
+    And a tab in "work" waiting with message "awaiting background work"
+    And a tab in "work" waiting with message "approval"
+    When the sidebar is rendered
+    Then the "work" header shows a blue "○", a blue "●" and a violet "●"

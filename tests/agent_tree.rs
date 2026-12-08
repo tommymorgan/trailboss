@@ -156,11 +156,12 @@ fn living_agent_tree_feature() {
     let feature = include_str!("../features/agent-tree.feature");
     let plan = include_str!("../plans/2026-10-10-trailboss.md");
     let scenario = "Scenario: Port the agent tree as the first widget-tree consumer";
-    // Plain scenarios from plans/2026-10-10-trailboss.md (2) and
-    // plans/2026-11-28-sidebar-status-dots.md (6).
+    // Plain scenarios from plans/2026-10-10-trailboss.md (2),
+    // plans/2026-11-28-sidebar-status-dots.md (6) and the condition-monitor
+    // ring (3, tested by the a_*monitor* tests below).
     assert_eq!(
         feature.matches("Scenario:").count(),
-        8,
+        11,
         "unimplemented living scenarios"
     );
     let from_feature: Vec<_> = feature
@@ -3233,4 +3234,93 @@ fn no_sidebar_status_shows_a_question_mark() {
         sidebar.header_dots("work")
     );
     assert_living_dots("NoRowShowsAQuestionMark");
+}
+
+/// features/agent-tree.feature::MonitorOnlyWaitIsABlueRing
+#[test]
+fn a_condition_monitor_only_wait_is_a_blue_ring_in_the_native_client() {
+    let tree = CompiledTree::start();
+    let tab = tree.tab("watch", "working", None);
+    tree.report(
+        &tab["root_pane"]["pane_id"],
+        "waiting",
+        Some("awaiting condition monitor"),
+    );
+    let sidebar = tree.native_sidebar(|sidebar| sidebar.dot("watch") == Some(('○', Some(BLUE))));
+    // The ring takes one cell: the label starts two cells after it, as after a dot.
+    let y = sidebar.row("watch").unwrap();
+    let x = sidebar.rows[y].chars().position(|ch| ch == '○').unwrap();
+    assert_eq!(
+        sidebar.rows[y]
+            .chars()
+            .skip(x + 1)
+            .collect::<String>()
+            .trim_end(),
+        " watch",
+        "{:?}",
+        sidebar.rows[y]
+    );
+    // The space's starting tab never reported, so it keeps its idle-colored ring.
+    assert_eq!(agent_header_dots(&sidebar, "work"), vec![('○', Some(BLUE))]);
+    eprintln!(
+        "DOT watch: monitor only -> {:?}, header {:?} renderer=native client",
+        sidebar.dot("watch"),
+        sidebar.header_dots("work")
+    );
+}
+
+/// features/agent-tree.feature::BackgroundWorkWinsOverAMonitorInOneTab
+#[test]
+fn a_tab_with_background_work_and_a_monitor_is_a_solid_blue_dot() {
+    let tree = CompiledTree::start();
+    let tab = tree.tab("split", "working", None);
+    let first = tab["root_pane"]["pane_id"].clone();
+    let second = tree.core.request(
+        "pane.split",
+        json!({"target_pane_id":first,"direction":"right","ratio":0.5,"cwd":tree.core.home,"focus":false}),
+    )["pane"]["pane_id"]
+        .clone();
+    tree.report(&second, "working", None);
+    tree.report(&first, "waiting", Some("awaiting condition monitor"));
+    tree.report(&second, "waiting", Some("awaiting background work"));
+    let sidebar = tree.native_sidebar(|sidebar| sidebar.dot("split") == Some(('●', Some(BLUE))));
+    eprintln!(
+        "DOT split: monitor and background -> {:?} renderer=native client",
+        sidebar.dot("split")
+    );
+}
+
+/// features/agent-tree.feature::SpaceHeaderShowsAMonitorRingBesideOtherDots
+#[test]
+fn a_space_header_shows_a_monitor_ring_beside_background_and_needs_you_dots() {
+    let tree = CompiledTree::start();
+    let watch = tree.tab("watch", "working", None);
+    let busy = tree.tab("busy", "working", None);
+    let asks = tree.tab("asks", "working", None);
+    tree.report(
+        &watch["root_pane"]["pane_id"],
+        "waiting",
+        Some("awaiting condition monitor"),
+    );
+    tree.report(
+        &busy["root_pane"]["pane_id"],
+        "waiting",
+        Some("awaiting background work"),
+    );
+    tree.report(&asks["root_pane"]["pane_id"], "waiting", Some("approval"));
+    let expected = vec![('○', Some(BLUE)), ('●', Some(BLUE)), ('●', Some(VIOLET))];
+    let sidebar = tree.native_sidebar(|sidebar| agent_header_dots(sidebar, "work") == expected);
+    eprintln!(
+        "DOT work header: {:?} renderer=native client",
+        sidebar.header_dots("work")
+    );
+}
+
+/// Header dots other than the idle-colored ring of a tab that never reported.
+fn agent_header_dots(sidebar: &NativeSidebar, label: &str) -> Vec<Dot> {
+    sidebar
+        .header_dots(label)
+        .into_iter()
+        .filter(|dot| *dot != ('○', Some(IDLE)))
+        .collect()
 }

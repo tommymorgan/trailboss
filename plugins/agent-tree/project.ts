@@ -40,27 +40,36 @@ export const Declaration = z.object({
 })
 export type Declaration = z.infer<typeof Declaration>
 
+// A condition-monitor-only wait is a hollow ring in the background wait's blue.
 export function icon(status: string) {
-  return status === 'idle' || status === 'unknown' ? '○' : '●'
+  return status === 'idle' || status === 'unknown' || status === 'monitor' ? '○' : '●'
 }
-// Which waiting tabs only wait for their own background work. A tab with any
-// other wait (a question, an approval, command input or no reason) needs the
-// user, and needing the user wins.
-function backgroundTabs(entities: EntityRow[]): Set<string | null> {
+// The agent's own waits, strongest first: running background work, then only a
+// condition monitor. Any other wait (a question, an approval, command input or
+// no reason) needs the user, and needing the user wins.
+const ownWaits = ['background', 'monitor'] as const
+// Which waiting tabs only wait for their own work, and which own wait each shows.
+function ownWaitTabs(entities: EntityRow[]): Map<string | null, string> {
   const waiting = entities.filter((pane) => pane.kind === 'pane' && pane.agentStatus === 'waiting')
+  const isOwn = (reason: string | null | undefined) => ownWaits.some((own) => own === reason)
   const needsYou = new Set(
-    waiting.filter((pane) => pane.waitingFor !== 'background').map((pane) => pane.tabId),
+    waiting.filter((pane) => !isOwn(pane.waitingFor)).map((pane) => pane.tabId),
   )
-  return new Set(
-    waiting
-      .filter((pane) => pane.waitingFor === 'background' && !needsYou.has(pane.tabId))
-      .map((pane) => pane.tabId),
-  )
+  const tabs = new Map<string | null, string>()
+  for (const own of ownWaits) {
+    for (const pane of waiting) {
+      if (pane.waitingFor === own && !needsYou.has(pane.tabId) && !tabs.has(pane.tabId)) {
+        tabs.set(pane.tabId, own)
+      }
+    }
+  }
+  return tabs
 }
-function displayStatus(tab: EntityRow, background: Set<string | null>): string {
-  return tab.agentStatus === 'waiting' && background.has(tab.tabId) ? 'background' : tab.agentStatus
+function displayStatus(tab: EntityRow, ownWait: Map<string | null, string>): string {
+  return (tab.agentStatus === 'waiting' && ownWait.get(tab.tabId)) || tab.agentStatus
 }
 export function statusRole(status: string): z.infer<typeof Role> {
+  if (status === 'monitor') return 'status-background'
   const role = Role.safeParse(`status-${status === 'unknown' ? 'idle' : status}`)
   return role.success ? role.data : 'label'
 }
@@ -79,7 +88,7 @@ export function projectTree(entities: EntityRow[], collapsed: Set<string>): z.in
     .filter((row) => row.kind === 'workspace')
     .sort((a, b) => a.position - b.position)
   const tabs = entities.filter((row) => row.kind === 'tab').sort((a, b) => a.position - b.position)
-  const background = backgroundTabs(entities)
+  const ownWait = ownWaitTabs(entities)
   const rows: Row[] = []
   for (const workspace of workspaces) {
     const children = tabs.filter((tab) => tab.workspaceId === workspace.workspaceId)
@@ -87,7 +96,7 @@ export function projectTree(entities: EntityRow[], collapsed: Set<string>): z.in
     const active = [
       ...new Set(
         children
-          .map((tab) => displayStatus(tab, background))
+          .map((tab) => displayStatus(tab, ownWait))
           .filter((status) => status !== 'idle')
           .map((status) => (status === 'unknown' ? 'idle' : status)),
       ),
@@ -118,7 +127,7 @@ export function projectTree(entities: EntityRow[], collapsed: Set<string>): z.in
         context: { workspace_id: workspace.workspaceId, tab_id: tab.tabId },
         menu: { type: 'use', name: `sidebar.tab-menu:${tab.tabId}` },
         children: [
-          label(icon(displayStatus(tab, background)), statusRole(displayStatus(tab, background))),
+          label(icon(displayStatus(tab, ownWait)), statusRole(displayStatus(tab, ownWait))),
           label(` ${tab.label}`, 'label'),
           ...(result === undefined ? [] : [label(result, 'muted')]),
         ],
