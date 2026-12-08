@@ -678,6 +678,93 @@ mod tests {
         assert!(message(&last, &row_patch(&last, &next)).is_none());
     }
 
+    /// Pane rows the way the server renders a wide grapheme: the glyph cell,
+    /// then an empty spacer-tail cell.
+    fn write_wide(frame: &mut FrameData, pane_row: u16, text: &str) {
+        let start = usize::from(PANE.y + pane_row) * usize::from(WIDTH) + usize::from(PANE.x);
+        let mut symbols = Vec::new();
+        for grapheme in text.chars() {
+            symbols.push(grapheme.to_string());
+            if unicode_width::UnicodeWidthChar::width(grapheme) == Some(2) {
+                symbols.push(String::new());
+            }
+        }
+        for (x, cell) in frame.cells[start..start + usize::from(PANE.width)]
+            .iter_mut()
+            .enumerate()
+        {
+            cell.symbol = symbols.get(x).cloned().unwrap_or_else(|| " ".into());
+        }
+    }
+
+    /// The visible text of one pane row on a host terminal that replayed `bytes`.
+    fn host_row(host: &crate::ghostty::Terminal, pane_row: u16) -> String {
+        let mut text = String::new();
+        host.for_each_screen_row_cell(u32::from(PANE.y + pane_row), |_, graphemes| {
+            text.extend(graphemes.iter().filter_map(|&code| char::from_u32(code)));
+        })
+        .unwrap();
+        text.chars()
+            .skip(usize::from(PANE.x))
+            .collect::<String>()
+            .trim_end()
+            .to_owned()
+    }
+
+    #[test]
+    fn scrolled_wide_emoji_rows_stay_visible_on_the_host_terminal() {
+        let list = [
+            "1. \u{1f534} red",
+            "2. \u{1f7e1} yellow",
+            "3. \u{1f7e1} amber",
+            "4. \u{1f534} again",
+            "5. \u{1f7e1} more",
+        ];
+        let row_text = |n: usize| {
+            list.get(n)
+                .map_or_else(|| format!("tail {n}"), |s| (*s).to_owned())
+        };
+        let mut last = surface();
+        for y in 0..PANE.height {
+            write_wide(&mut last.frame, y, &row_text(usize::from(y)));
+        }
+        let mut encoder = super::super::render_ansi::BlitEncoder::new();
+        let mut host = crate::ghostty::Terminal::new(WIDTH, HEIGHT, 0).unwrap();
+        host.write(b"\x1b[?7l");
+        let encoded = encoder.encode(&last.frame, false);
+        host.write(&encoded.bytes);
+        encoder.commit(last.frame.clone(), encoded);
+
+        for shift in 1..=3usize {
+            let mut next = last.frame.clone();
+            for y in 0..PANE.height {
+                write_wide(&mut next, y, &row_text(usize::from(y) + shift));
+            }
+            let patch = row_patch(&last, &next);
+            let (_, result) = round_trip(&last, &patch);
+            assert_eq!(result.cells, next.cells);
+            let ServerMessage::EndpointControl { data, .. } = message(&last, &patch).unwrap()
+            else {
+                panic!("scroll message");
+            };
+            let mut cells = last.frame.cells.clone();
+            let expanded = apply(&mut cells, WIDTH, HEIGHT, decode(&data).unwrap()).unwrap();
+            let encoded = encoder.encode_patch(&expanded.rows, None, false).unwrap();
+            host.write(&encoded.bytes);
+            assert!(encoder.commit_patch(&expanded.rows, None, encoded));
+
+            for y in 0..PANE.height {
+                assert_eq!(
+                    host_row(&host, y),
+                    row_text(usize::from(y) + shift),
+                    "host row {y} after scrolling {shift}"
+                );
+            }
+            last.frame = next;
+            last.surface_revision += 1;
+        }
+    }
+
     #[test]
     fn decode_rejects_regions_outside_the_baseline() {
         let last = surface();
