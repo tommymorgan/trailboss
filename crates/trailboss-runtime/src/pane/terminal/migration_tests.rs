@@ -513,3 +513,117 @@ fn capture_bounded_migration_observations() {
     }
     assert_eq!(observations.last().unwrap(), &terminal.observe());
 }
+
+#[test]
+fn incremental_rows_keep_wide_emoji_after_scroll() {
+    fn emoji(cells: &[CellData]) -> usize {
+        cells
+            .iter()
+            .filter(|cell| cell.symbol == "\u{1f534}" || cell.symbol == "\u{1f7e1}")
+            .count()
+    }
+    let mut incremental = Harness::new(20, 4);
+    let mut full = Harness::new(20, 4);
+    let mut retained = vec![CellData::from_ratatui_cell(&ratatui::buffer::Cell::default()); 80];
+    let steps: [(&[u8], Option<isize>); 9] = [
+        (
+            "1. \u{1f534} red\r\n2. \u{1f7e1} yellow\r\n3. \u{1f7e1} amber\r\n".as_bytes(),
+            None,
+        ),
+        ("4. \u{1f534} again".as_bytes(), None),
+        (b"\r\ntail one", None),
+        (b"", Some(2)),
+        (b"", Some(-1)),
+        (b"", Some(-1)),
+        (b"\x1b[2S", None),
+        (b"\x1b[2T", None),
+        (b"\x1b[1;1H\x1bM", None),
+    ];
+    for (bytes, viewport) in steps {
+        incremental.write(bytes);
+        full.write(bytes);
+        for pane in [&incremental, &full] {
+            match viewport {
+                Some(lines) if lines > 0 => pane.pane.scroll_up(lines as usize),
+                Some(lines) => pane.pane.scroll_down(lines.unsigned_abs()),
+                None => {}
+            }
+        }
+        if let TerminalDirtyPatchOutcome::Patch(patch) = incremental.pane.collect_dirty_patch(20, 4)
+        {
+            for (row, cells) in patch.rows {
+                let start = usize::from(row) * 20;
+                retained[start..start + 20].clone_from_slice(&cells);
+            }
+        }
+        let expected = full.full_cells();
+        let visible = full.pane.visible_text();
+        let expected_emoji = visible.matches(['\u{1f534}', '\u{1f7e1}']).count();
+        assert_eq!(
+            emoji(&expected),
+            expected_emoji,
+            "full render after {bytes:?} {viewport:?}: {visible:?}"
+        );
+        assert_eq!(retained, expected, "after {bytes:?} {viewport:?}");
+    }
+}
+
+#[test]
+fn incremental_rows_keep_wide_emoji_in_alt_screen_redraws() {
+    fn emoji(cells: &[CellData]) -> usize {
+        cells
+            .iter()
+            .filter(|cell| cell.symbol == "\u{1f534}" || cell.symbol == "\u{1f7e1}")
+            .count()
+    }
+    let list = [
+        "intro",
+        "1. \u{1f534} red",
+        "2. \u{1f7e1} yellow",
+        "3. \u{1f7e1} amber",
+        "4. \u{1f534} again",
+        "tail a",
+        "tail b",
+        "tail c",
+    ];
+    let frame = |top: usize| {
+        let mut bytes = String::from("\x1b[?2026h");
+        for row in 0..4 {
+            bytes += &format!(
+                "\x1b[{};1H\x1b[2K\x1b[38;5;2m{}\x1b[0m\x1b]8;;\x07",
+                row + 1,
+                list.get(top + row).copied().unwrap_or("")
+            );
+        }
+        bytes += "\x1b[?2026l";
+        bytes
+    };
+    let mut incremental = Harness::new(20, 4);
+    let mut full = Harness::new(20, 4);
+    let mut retained = vec![CellData::from_ratatui_cell(&ratatui::buffer::Cell::default()); 80];
+    let mut steps = vec![String::from("\x1b[?1049h\x1b[?7l\x1b[2J\x1b[H")];
+    steps.extend([0, 1, 2, 3, 4, 3, 2, 1, 0].map(frame));
+    for bytes in steps {
+        incremental.write(bytes.as_bytes());
+        full.write(bytes.as_bytes());
+        match incremental.pane.collect_dirty_patch(20, 4) {
+            TerminalDirtyPatchOutcome::Patch(patch) => {
+                for (row, cells) in patch.rows {
+                    let start = usize::from(row) * 20;
+                    retained[start..start + 20].clone_from_slice(&cells);
+                }
+            }
+            TerminalDirtyPatchOutcome::Fallback => retained = full.full_cells(),
+            TerminalDirtyPatchOutcome::Clean => {}
+        }
+        let expected = full.full_cells();
+        let visible = full.pane.visible_text();
+        let expected_emoji = visible.matches(['\u{1f534}', '\u{1f7e1}']).count();
+        assert_eq!(
+            emoji(&expected),
+            expected_emoji,
+            "full render after {bytes:?}: {visible:?}"
+        );
+        assert_eq!(retained, expected, "after {bytes:?}");
+    }
+}
