@@ -1168,13 +1168,18 @@
           "type": "object"
         },
         "WaitingFor": {
-          "description": "What a waiting agent is waiting for, when its reporter says. Background\nwork and a question for the user are marked; any other wait has no reason,\nso the sidebar can tell background work from a wait that needs the user.",
+          "description": "What a waiting agent is waiting for, when its reporter says. Background\nwork, a condition monitor and a question for the user are marked; any other\nwait has no reason, so the sidebar can tell the agent's own waits from a\nwait that needs the user.",
           "oneOf": [
             {
               "enum": [
                 "question",
                 "background"
               ],
+              "type": "string"
+            },
+            {
+              "const": "monitor",
+              "description": "Only a condition monitor is held; no background work is running.",
               "type": "string"
             },
             {
@@ -12421,13 +12426,18 @@
           "type": "string"
         },
         "WaitingFor": {
-          "description": "What a waiting agent is waiting for, when its reporter says. Background\nwork and a question for the user are marked; any other wait has no reason,\nso the sidebar can tell background work from a wait that needs the user.",
+          "description": "What a waiting agent is waiting for, when its reporter says. Background\nwork, a condition monitor and a question for the user are marked; any other\nwait has no reason, so the sidebar can tell the agent's own waits from a\nwait that needs the user.",
           "oneOf": [
             {
               "enum": [
                 "question",
                 "background"
               ],
+              "type": "string"
+            },
+            {
+              "const": "monitor",
+              "description": "Only a condition monitor is held; no background work is running.",
               "type": "string"
             },
             {

@@ -450,7 +450,7 @@ fn turn_abort_roundtrip(check: &ControlCheck) -> Result<AgentTurnAbortResult, (S
 const DIALOG_WAIT_MESSAGE: &str = "waiting on a dialog; Tommy must answer it in the tab";
 
 /// Core-side gate for `agent.reply_answered`. A waiting report without the
-/// question or background reason is a dialog or approval prompt, which only
+/// question, background or monitor reason is a dialog or approval prompt, which only
 /// Tommy may answer. Only the Pi reporter can clear its reply request.
 fn reply_answer_admission(
     agent: Option<&str>,
@@ -461,7 +461,7 @@ fn reply_answer_admission(
         || (status == AgentStatus::Waiting
             && !matches!(
                 waiting_for,
-                Some(WaitingFor::Question | WaitingFor::Background)
+                Some(WaitingFor::Question | WaitingFor::Background | WaitingFor::Monitor)
             ));
     if dialog_wait {
         return Err(("dialog_wait", DIALOG_WAIT_MESSAGE.to_owned()));
@@ -766,6 +766,11 @@ mod tests {
         );
         assert_eq!(
             reply_answer_admission(Some("pi"), AgentStatus::Working, None),
+            Ok(())
+        );
+        // A condition-monitor wait is the agent's own wait, not a dialog.
+        assert_eq!(
+            reply_answer_admission(Some("pi"), AgentStatus::Waiting, Some(WaitingFor::Monitor)),
             Ok(())
         );
     }

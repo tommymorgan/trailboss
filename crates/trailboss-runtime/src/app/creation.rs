@@ -440,7 +440,7 @@ fn terminal_agent_session_info(
 }
 
 /// A pane has a wait reason only while its live reporter says it is waiting
-/// for a question or for its own background work.
+/// for a question, its own background work or a condition monitor.
 fn terminal_waiting_for(
     terminal: &crate::terminal::TerminalState,
 ) -> Option<crate::api::schema::WaitingFor> {
@@ -454,6 +454,9 @@ fn terminal_waiting_for(
         }
         crate::api::schema::BACKGROUND_WAITING_MESSAGE => {
             Some(crate::api::schema::WaitingFor::Background)
+        }
+        crate::api::schema::MONITOR_WAITING_MESSAGE => {
+            Some(crate::api::schema::WaitingFor::Monitor)
         }
         _ => None,
     }

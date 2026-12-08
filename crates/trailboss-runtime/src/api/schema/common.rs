@@ -158,13 +158,16 @@ pub enum PaneAgentState {
 }
 
 /// What a waiting agent is waiting for, when its reporter says. Background
-/// work and a question for the user are marked; any other wait has no reason,
-/// so the sidebar can tell background work from a wait that needs the user.
+/// work, a condition monitor and a question for the user are marked; any other
+/// wait has no reason, so the sidebar can tell the agent's own waits from a
+/// wait that needs the user.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum WaitingFor {
     Question,
     Background,
+    /// Only a condition monitor is held; no background work is running.
+    Monitor,
     /// A reason this client does not know yet.
     #[serde(other)]
     Unknown,
@@ -175,6 +178,9 @@ pub const QUESTION_WAITING_MESSAGE: &str = "question";
 
 /// Reporter message that marks a Waiting report as the agent's own background work.
 pub const BACKGROUND_WAITING_MESSAGE: &str = "awaiting background work";
+
+/// Reporter message that marks a Waiting report as only a condition monitor.
+pub const MONITOR_WAITING_MESSAGE: &str = "awaiting condition monitor";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "snake_case")]

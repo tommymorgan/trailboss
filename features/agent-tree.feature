@@ -33,10 +33,11 @@ Feature: Agent-tree declarations
     And the pane's waiting_for is <waiting_for>
 
     Examples:
-      | message                  | waiting_for  |
-      | awaiting background work | "background" |
-      | question                 | "question"   |
-      | approval                 | absent       |
+      | message                    | waiting_for  |
+      | awaiting background work   | "background" |
+      | awaiting condition monitor | "monitor"    |
+      | question                   | "question"   |
+      | approval                   | absent       |
 
   Scenario: WaitReasonFollowsALiveChange
     Given a Pi pane whose waiting_for is "background"

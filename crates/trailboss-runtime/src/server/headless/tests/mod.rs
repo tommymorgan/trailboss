@@ -7975,6 +7975,7 @@ fn report_waiting_and_get_pane(
 fn wait_reason_is_reported_on_the_pane() {
     let rows = [
         ("awaiting background work", serde_json::json!("background")),
+        ("awaiting condition monitor", serde_json::json!("monitor")),
         ("question", serde_json::json!("question")),
         ("approval", serde_json::Value::Null),
     ];
