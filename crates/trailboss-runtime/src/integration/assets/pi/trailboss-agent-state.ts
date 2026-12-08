@@ -2,7 +2,7 @@
 // managed by trailboss; reinstalling or updating the integration overwrites this file.
 // add custom hooks/plugins beside this file instead of editing it.
 // TRAILBOSS_INTEGRATION_ID=pi
-// TRAILBOSS_INTEGRATION_VERSION=18
+// TRAILBOSS_INTEGRATION_VERSION=19
 // @ts-nocheck
 
 // Matches the shared conversation module import, which the installer then drops.
@@ -188,7 +188,9 @@ export default function (pi) {
   let agentActive = false;
   let blockedCount = 0;
   let blockedMessage: string | undefined;
-  let busyCount = 0;
+  // Raises of herdr:busy: pi-subagents labels its raise, condition-monitor does not.
+  let backgroundBusyCount = 0;
+  let monitorBusyCount = 0;
   let promptCount = 0;
   // The agent's settled turn asked the user for a reply; cleared by their next input.
   let questionPending = false;
@@ -500,8 +502,11 @@ export default function (pi) {
     if (questionPending) {
       return { state: "waiting" as const, message: "question" };
     }
-    if (busyCount > 0) {
+    if (backgroundBusyCount > 0) {
       return { state: "waiting" as const, message: "awaiting background work" };
+    }
+    if (monitorBusyCount > 0) {
+      return { state: "waiting" as const, message: "awaiting condition monitor" };
     }
     return { state: "idle" as const, message: undefined };
   }
@@ -574,12 +579,23 @@ export default function (pi) {
 
   let busyPublishPending = false;
 
-  // pi-subagents raises herdr:busy while async runs remain after the parent turn.
+  // pi-subagents raises herdr:busy with a label while async runs remain after the
+  // parent turn; condition-monitor raises it without one while a monitor waits.
+  // A release names neither, so it is read as the subagents' while they hold a
+  // raise: a monitor that ends first leaves a running subagent shown as a monitor
+  // wait until its next label change or finish (ADR 0009).
   // A label change clears and re-raises in one tick; publishing once per microtask
   // keeps that swap from reporting a transient idle. After a reload, pi-subagents
   // can restore busy before this session_start runs; count it now, report it there.
   pi.events.on("herdr:busy", (data) => {
-    busyCount = data?.active ? busyCount + 1 : Math.max(0, busyCount - 1);
+    if (data?.active) {
+      if (data.label) backgroundBusyCount += 1;
+      else monitorBusyCount += 1;
+    } else if (backgroundBusyCount > 0) {
+      backgroundBusyCount -= 1;
+    } else {
+      monitorBusyCount = Math.max(0, monitorBusyCount - 1);
+    }
     if (!rootSession || busyPublishPending) {
       return;
     }

@@ -926,6 +926,68 @@ test("Pi reports waiting while background runs are active and idle once they fin
   expect(requestStates(requests)).toEqual(["idle", "waiting", "idle"]);
 });
 
+test("Pi reports a condition-monitor-only wait apart from background work and idle once it ends", async () => {
+  const requests = await startRecordingServer("pi-monitor-waiting");
+  const { eventHandlers, handlers, pi } = createExtensionHarness();
+  const { default: install } = await importFresh("./pi/trailboss-agent-state.ts");
+  install(pi);
+
+  const context = piContext(() => true);
+  await handlers.get("session_start")?.({ reason: "startup" }, context);
+  await waitFor(() => requestStates(requests).length === 1);
+
+  // condition-monitor raises herdr:busy without a label; pi-subagents always labels its raise.
+  eventHandlers.get("herdr:busy")?.({ active: true }, context);
+  await waitFor(() => requestStates(requests).length === 2);
+  expect(requestStateMessages(requests)).toEqual([
+    ["idle", undefined],
+    ["waiting", "awaiting condition monitor"],
+  ]);
+
+  eventHandlers.get("herdr:busy")?.({ active: false }, context);
+  await waitFor(() => requestStates(requests).length === 3);
+  expect(requestStateMessages(requests)).toEqual([
+    ["idle", undefined],
+    ["waiting", "awaiting condition monitor"],
+    ["idle", undefined],
+  ]);
+});
+
+test("Pi reports background work while a subagent runs beside a condition monitor", async () => {
+  const requests = await startRecordingServer("pi-monitor-and-subagent");
+  const { eventHandlers, handlers, pi } = createExtensionHarness();
+  const { default: install } = await importFresh("./pi/trailboss-agent-state.ts");
+  install(pi);
+
+  const context = piContext(() => true);
+  await handlers.get("session_start")?.({ reason: "startup" }, context);
+  eventHandlers.get("herdr:busy")?.({ active: true }, context);
+  await waitFor(() => requestStateMessages(requests).at(-1)?.[1] === "awaiting condition monitor");
+
+  eventHandlers.get("herdr:busy")?.({ active: true, label: "⏳ 1 subagent (worker)" }, context);
+  await waitFor(() => requestStateMessages(requests).at(-1)?.[1] === "awaiting background work");
+
+  // A subagent label change releases and re-raises in one tick; the monitor stays held.
+  eventHandlers.get("herdr:busy")?.({ active: false }, context);
+  eventHandlers.get("herdr:busy")?.({ active: true, label: "⏳ 2 subagents (worker, scout)" }, context);
+  await Bun.sleep(25);
+  expect(requestStateMessages(requests).at(-1)).toEqual(["waiting", "awaiting background work"]);
+
+  // Releases carry no owner, so a release while both are held is read as the subagent's.
+  eventHandlers.get("herdr:busy")?.({ active: false }, context);
+  await waitFor(() => requestStateMessages(requests).at(-1)?.[1] === "awaiting condition monitor");
+
+  eventHandlers.get("herdr:busy")?.({ active: false }, context);
+  await waitFor(() => requestStates(requests).at(-1) === "idle");
+  expect(requestStateMessages(requests)).toEqual([
+    ["idle", undefined],
+    ["waiting", "awaiting condition monitor"],
+    ["waiting", "awaiting background work"],
+    ["waiting", "awaiting condition monitor"],
+    ["idle", undefined],
+  ]);
+});
+
 test("Pi parent turn outranks background waiting", async () => {
   const requests = await startRecordingServer("pi-background-turn");
   const { eventHandlers, handlers, pi } = createExtensionHarness();
