@@ -496,18 +496,7 @@ function replyLines(text, trim = true) {
   return lines;
 }
 
-// A status line such as "- **Waiting on you:**" lists what the user still owes,
-// unless its value says nothing is owed ("Waiting on you: none").
-const WAITING_ON_YOU = /^(?:>\s*)*(?:#{1,6}\s+|(?:[-*+]|\d+[.)])\s+)?[*_`]*waiting on you\b/iu;
-const NOTHING_OWED = /^(?:none|nothing|n\/a|-|\u2014)\.?$/iu;
 const OPTION_LINE = /^(?:\d+|[a-z])[.)]\s+\S/iu;
-
-function waitingOnYou(line) {
-  const match = WAITING_ON_YOU.exec(line);
-  if (!match) return false;
-  const value = line.slice(match[0].length).replace(/[*_`]+/gu, "").replace(/^\s*:?\s*/u, "").trim();
-  return !NOTHING_OWED.test(value);
-}
 
 // The last question line is followed only by two or more numbered or lettered
 // answer options, each possibly wrapped onto indented continuation lines.
@@ -543,13 +532,12 @@ export function endsWithQuestion(text) {
 
 /**
  * True when an agent's final reply asks the user to answer: it ends with a
- * question or a question and its answer options, a line opens with "Waiting
- * on you", or a sentence of its last paragraph opens with a reply request.
+ * question or a question and its answer options, or a sentence of its last
+ * paragraph opens with a reply request.
  */
 export function asksForReply(text) {
   if (typeof text !== "string") return false;
   if (endsWithQuestion(text) || endsWithQuestionOptions(text)) return true;
-  if (text.split("\n").some(line => waitingOnYou(line.trim()))) return true;
   const lines = replyLines(text);
   // Each line of the last paragraph is read on its own, so a list item or a
   // closing line after a list is not run into the text before it.

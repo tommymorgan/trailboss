@@ -2,7 +2,7 @@
 // managed by trailboss; reinstalling or updating the integration overwrites this file.
 // add custom hooks/plugins beside this file instead of editing it.
 // TRAILBOSS_INTEGRATION_ID=pi
-// TRAILBOSS_INTEGRATION_VERSION=19
+// TRAILBOSS_INTEGRATION_VERSION=20
 // @ts-nocheck
 
 // Matches the shared conversation module import, which the installer then drops.

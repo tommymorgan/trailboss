@@ -47,13 +47,13 @@ test("asksForReply stays false for replies that do not ask the user", () => {
   expect(asksForReply(42)).toBe(false);
 });
 
-test("asksForReply recognizes a \"Waiting on you\" line anywhere in the reply", () => {
-  const reply = "The CI rerun is running.\n\nState:\n- Waiting on you:\n  - CV (learning):\n    1. Tick box\n- Running: CI.\n\n2026-12-08 13:43:35 CST";
-  expect(asksForReply(reply)).toBe(true);
-  expect(asksForReply("**Waiting on you**\n\nThe PR review.\n\nDone otherwise.")).toBe(true);
-  expect(asksForReply("Built.\n\n* waiting on you: approve the deploy\n\nCI is green.")).toBe(true);
-  expect(asksForReply("Built it, and nothing is waiting on you right now.\n\nCI is green.")).toBe(false);
-  expect(asksForReply("Built.\n\nWaiting on CI before the next step.")).toBe(false);
+test("asksForReply ignores a \"Waiting on you\" status line without a question", () => {
+  const live = "Review is running.\n\n- **Waiting on you:** nothing yet. Plan approval comes after the review is fixed.";
+  expect(asksForReply(live)).toBe(false);
+  expect(asksForReply("Built.\n\nWaiting on you: approve the plan")).toBe(false);
+  expect(asksForReply("Status.\n\n## Waiting on you\n\n- The deploy approval.\n\nCI is green.")).toBe(false);
+  expect(asksForReply("State:\n- Waiting on you:\n  - Approve the deploy\n- Running: CI.")).toBe(false);
+  expect(asksForReply("State:\n- Waiting on you: approve the deploy.\n\nShip it?")).toBe(true);
 });
 
 const ADMIN_RECEIPT_REPLY = "**The admin receipt preview needs one decision from you.** The change passed 47 database tests.\n\n**A. Approve one isolated draft PR preview and the CI change needed to seed two synthetic, canceled receipts?**\n\n1. **Approve (recommended).** After review, open the draft. If this requires new permissions, stop and bring that back to you.\n2. **Keep it local.** Finish review, but leave the PR unopened.\n\nTue Dec 8, 2026, 2:04:50 PM CST";
@@ -81,16 +81,6 @@ test("asksForReply recognizes a question followed only by its answer options", (
 test("asksForReply ignores a question followed by ordinary prose", () => {
   expect(asksForReply("Should it ship?\n\nI decided it should. The deploy ran.\n\nTue Dec 8, 2026, 2:04:50 PM CST")).toBe(false);
   expect(asksForReply("Why did it fail?\n\n1. The cache was stale.\n\nI cleared it and reran CI.")).toBe(false);
-});
-
-test("asksForReply accepts a \"Waiting on you\" heading and ignores an empty value", () => {
-  expect(asksForReply("Status.\n\n## Waiting on you\n\n- The deploy approval.\n\nCI is green.")).toBe(true);
-  expect(asksForReply("Status.\n\n###### **Waiting on you:** the PR review.\n\nDone.")).toBe(true);
-  expect(asksForReply("State:\n- Waiting on you:\n  - Approve the deploy\n- Running: CI.")).toBe(true);
-  for (const value of ["none", "Nothing.", "n/a", "-", "\u2014", "**None**", "_nothing._"]) {
-    expect(asksForReply(`State:\n- Waiting on you: ${value}\n- Running: CI.`)).toBe(false);
-    expect(asksForReply(`State:\n- **Waiting on you:** ${value}\n- Running: CI.`)).toBe(false);
-  }
 });
 
 test("asksForReply needs at least two numbered or lettered options after a question", () => {
